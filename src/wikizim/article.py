@@ -3,6 +3,7 @@
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from itertools import takewhile
 from urllib.parse import unquote
 
 import lxml.html
@@ -247,23 +248,17 @@ class _ArticleBuilder:
 
     def _table_grid(self, table: HtmlElement) -> tuple[list[list[str]], list[list[str]]]:
         """Return the header rows and the body rows, with merged cells expanded."""
-        header_rows: list[list[str]] = []
-        body_rows: list[list[str]] = []
+        rows = [_row_cells(row, "th", "td") for row in _table_rows(table)]
+        header_count = _header_row_count([cells for cells in rows if cells])
+        grid: list[list[str]] = []
         # Column number to the text and the row count of a cell from above.
         carried: dict[int, tuple[str, int]] = {}
-        for row in _table_rows(table):
-            cells = _row_cells(row, "th", "td")
-            is_header = not body_rows and all(cell.tag == "th" for cell in cells)
-            grid_row = self._expand_row(cells, carried, is_header)
+        for cells in rows:
+            grid_row = self._expand_row(cells, carried, is_header=len(grid) < header_count)
             # A row with no cells of its own still uses up a rowspan.
             if cells:
-                (header_rows if is_header else body_rows).append(grid_row)
-        if not body_rows:
-            # Every cell is marked as a header. Only the first of several rows
-            # can be one, and a single row is content.
-            header_count = min(len(header_rows), 2) - 1
-            return header_rows[:header_count], header_rows[header_count:]
-        return header_rows, body_rows
+                grid.append(grid_row)
+        return grid[:header_count], grid[header_count:]
 
     def _expand_row(
         self, cells: list[HtmlElement], carried: dict[int, tuple[str, int]], is_header: bool
@@ -389,6 +384,16 @@ def _table_rows(table: HtmlElement) -> Iterator[HtmlElement]:
 
 def _row_cells(row: HtmlElement, *tags: str) -> list[HtmlElement]:
     return [cell for cell in row.iterchildren(*tags) if not is_skipped(cell)]
+
+
+def _header_row_count(rows: list[list[HtmlElement]]) -> int:
+    leading = takewhile(lambda cells: all(cell.tag == "th" for cell in cells), rows)
+    count = sum(1 for _ in leading)
+    if count == len(rows):
+        # Every cell is marked as a header. Only the first of several rows can
+        # be one, and a single row is content.
+        return 1 if count > 1 else 0
+    return count
 
 
 def _span(cell: HtmlElement, attribute: str) -> int:

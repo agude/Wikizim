@@ -215,6 +215,12 @@ def test_data_table_inside_a_layout_table_is_a_table() -> None:
             "<tr><th>3</th><th>4</th></tr>",
             "| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |",
         ),
+        # Only a real header repeats over the columns that it spans.
+        ('<tr><th colspan="2">A</th></tr>', "|  |  |\n| --- | --- |\n| A |  |"),
+        (
+            '<tr><th colspan="2">A</th></tr><tr></tr><tr><th colspan="2">1</th></tr>',
+            "| A | A |\n| --- | --- |\n| 1 |  |",
+        ),
         ("<tr><th></th></tr>", ""),
         ("", ""),
     ],
