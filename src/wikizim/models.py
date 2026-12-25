@@ -16,6 +16,9 @@ BlockKind = Literal[
     "field",
 ]
 
+# The start and the end of some parts of a text.
+Spans = tuple[tuple[int, int], ...]
+
 
 class WikiError(Exception):
     """A failure to report to the caller, with the exit status it maps to."""
@@ -77,7 +80,8 @@ class Block:
     # Markdown header of the table that a table_row belongs to.
     table_header: str = ""
     # The spans of formulas, code, and link targets. Marks would break them.
-    verbatim: tuple[tuple[int, int], ...] = ()
+    verbatim: Spans = ()
+    header_verbatim: Spans = ()
 
 
 @dataclass

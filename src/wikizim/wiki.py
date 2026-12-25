@@ -28,6 +28,7 @@ from wikizim.models import (
     SearchResult,
     Section,
     SectionSummary,
+    Spans,
     UsageError,
 )
 
@@ -369,7 +370,7 @@ def _excerpt(block: Block, words: list[re.Pattern[str]]) -> str:
     """
     text = block.text
     spans = _word_spans(text, words)
-    markable = _outside_verbatim(spans, block)
+    markable = _outside_verbatim(spans, block.verbatim)
     match_start, match_end = next(iter(markable or spans), (0, 0))
     start = 0
     if match_start > SNIPPET_CHARS // 2:
@@ -392,8 +393,9 @@ def _find_blocks(section: Section, find_spans: SpanFinder) -> list[int]:
     found: list[int] = []
     previous: Block | None = None
     for index, block in enumerate(_body_blocks(section)):
-        column_names = block.table_header.partition("\n")[0]
-        if find_spans(block.text) or (starts_table(previous, block) and find_spans(column_names)):
+        if find_spans(block.text) or (
+            starts_table(previous, block) and find_spans(_column_names(block))
+        ):
             found.append(index)
         previous = block
     return found
@@ -412,18 +414,37 @@ def _section_passages(
         else:
             windows.append((start, end))
 
+    # The rows of a table share one header object, which tells its rows from
+    # those of the next table. Highlight it once, so that they still do.
+    headers: dict[int, str] = {}
+
+    def highlighted_header(block: Block) -> str:
+        key = id(block.table_header)
+        if key not in headers:
+            spans = _outside_verbatim(find_spans(_column_names(block)), block.header_verbatim)
+            headers[key] = _highlight(block.table_header, spans)
+        return headers[key]
+
     def paragraph(index: int) -> PassageParagraph:
         block = blocks[index]
         is_match = index in matches
-        spans = _outside_verbatim(find_spans(block.text), block) if is_match else []
+        spans = _outside_verbatim(find_spans(block.text), block.verbatim) if is_match else []
         return PassageParagraph(
-            index, block.kind, _highlight(block.text, spans), is_match, block.table_header
+            index=index,
+            kind=block.kind,
+            text=_highlight(block.text, spans),
+            is_match=is_match,
+            table_header=highlighted_header(block),
         )
 
     return [
         Passage(section.id, section.title, [paragraph(index) for index in range(start, end)])
         for start, end in windows
     ]
+
+
+def _column_names(block: Block) -> str:
+    return block.table_header.partition("\n")[0]
 
 
 def _body_blocks(section: Section) -> list[Block]:
@@ -477,12 +498,12 @@ def _merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
     return merged
 
 
-def _outside_verbatim(spans: list[tuple[int, int]], block: Block) -> list[tuple[int, int]]:
+def _outside_verbatim(spans: list[tuple[int, int]], verbatim: Spans) -> list[tuple[int, int]]:
     """Return the spans that can have bold marks without breaking a formula."""
     return [
         (start, end)
         for start, end in spans
-        if not any(start < stop and end > begin for begin, stop in block.verbatim)
+        if not any(start < stop and end > begin for begin, stop in verbatim)
     ]
 
 

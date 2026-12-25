@@ -177,9 +177,9 @@ class _ArticleBuilder:
         else:
             self.walk(element, "quote" if tag == "blockquote" else kind)
 
-    def _add(self, kind: BlockKind, text: str, table_header: str = "") -> None:
+    def _add(self, kind: BlockKind, text: str) -> None:
         if text:
-            self.sections[-1].blocks.append(_block(kind, text, table_header))
+            self.sections[-1].blocks.append(_block(kind, text))
 
     def _add_text(self, pieces: list[str], kind: BlockKind) -> None:
         text = join_lines("".join(pieces), " ")
@@ -236,10 +236,13 @@ class _ArticleBuilder:
 
         header_rows, body_rows = self._table_grid(table)
         width = max((len(row) for row in header_rows + body_rows), default=0)
-        header, _ = split_marks(_markdown_header(header_rows, width))
+        header, header_verbatim = split_marks(_markdown_header(header_rows, width))
         for row in body_rows:
             if any(row):
-                self._add("table_row", _markdown_row(row, width), header)
+                text, verbatim = split_marks(_markdown_row(row, width))
+                self.sections[-1].blocks.append(
+                    Block("table_row", text, header, verbatim, header_verbatim)
+                )
 
     def _add_layout_table(self, table: HtmlElement) -> None:
         for row in _table_rows(table):
@@ -288,9 +291,9 @@ class _ArticleBuilder:
         return expanded
 
 
-def _block(kind: BlockKind, marked_text: str, table_header: str = "") -> Block:
+def _block(kind: BlockKind, marked_text: str) -> Block:
     text, verbatim = split_marks(marked_text)
-    return Block(kind, text, table_header, verbatim)
+    return Block(kind, text, verbatim=verbatim)
 
 
 def _is_block(element: HtmlElement) -> bool:

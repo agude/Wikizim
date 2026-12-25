@@ -118,7 +118,7 @@ MINING = article(
 PRICES = article(
     '<p>It cost $5,000 for the yield (<math alttext="yield=1"></math>),'
     ' <math alttext="\\$x + yield"></math>2 or $6.</p>'
-    '<table class="wikitable"><tr><th>Yield</th></tr>'
+    '<table class="wikitable"><tr><th>Yield <math alttext="yield"></math></th></tr>'
     '<tr><td>yield <math alttext="|yield|"></math></td></tr></table>'
     "<pre>yield ``` yield</pre>"
 )
@@ -143,6 +143,11 @@ LONG_TABLE = article(
     + "</table>"
 )
 
+TWIN_TABLES = article(
+    '<table class="wikitable"><tr><th>Lode</th></tr><tr><td>1</td></tr><tr><td>2</td></tr></table>'
+    * 2
+)
+
 PAGES = [
     Page("Granite", "Granite", GRANITE),
     Page("Granite_(band)", "Granite (band)", article("<p>Granite is a band from Oslo.</p>")),
@@ -154,6 +159,7 @@ PAGES = [
     Page("Mining", "Mining", MINING),
     Page("Prices", "Prices", PRICES),
     Page("Cuts", "Cuts", CUTS),
+    Page("Twin_tables", "Twin tables", TWIN_TABLES),
     Page(
         "Basalt",
         "Basalt",

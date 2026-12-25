@@ -7,6 +7,8 @@ from urllib.parse import unquote, urlsplit
 
 from lxml.html import HtmlElement
 
+from wikizim.models import Spans
+
 SKIPPED_TAGS = frozenset({"style", "script", "noscript", "link", "meta", "img", "audio", "video"})
 SKIPPED_CLASSES = frozenset(
     {
@@ -196,7 +198,7 @@ def mark_verbatim(text: str) -> str:
     return f"{VERBATIM_START}{_without_marks(text)}{VERBATIM_END}" if text else ""
 
 
-def split_marks(marked: str) -> tuple[str, tuple[tuple[int, int], ...]]:
+def split_marks(marked: str) -> tuple[str, Spans]:
     """Return a text without its marks, and the spans that they surrounded."""
     spans: list[tuple[int, int]] = []
     text = ""

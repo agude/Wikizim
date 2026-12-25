@@ -398,7 +398,16 @@ def test_find_shows_the_column_names_of_a_table(wiki: ZimWiki) -> None:
 def test_find_matches_a_column_name_once(wiki: ZimWiki) -> None:
     result = wiki.find("List of quarries", "depth", context=0)
     assert result.total_matches == 1
-    assert result.passages[0].paragraphs[0].text == "| Quarry 0 | 0 m |"
+    (row,) = result.passages[0].paragraphs
+    assert row.text == "| Quarry 0 | 0 m |"
+    assert row.table_header == "| Quarry | **Depth** |\n| --- | --- |"
+
+
+def test_find_prints_each_marked_table_header_once(wiki: ZimWiki) -> None:
+    result = wiki.find("Twin tables", "lode", context=5)
+    assert result.total_matches == 2
+    table = "| **Lode** |\n| --- |\n| 1 |\n| 2 |"
+    assert render_find(result).endswith(f"\n\n{table}\n\n{table}")
 
 
 def test_find_does_not_change_code_or_formulas(wiki: ZimWiki) -> None:
@@ -436,6 +445,7 @@ def test_find_tells_formulas_from_prices(wiki: ZimWiki) -> None:
         "| **yield** $\\vert yield\\vert $ |",
         "```\nyield ``` yield\n```",
     ]
+    assert result.passages[0].paragraphs[1].table_header == "| **Yield** $yield$ |\n| --- |"
 
 
 @pytest.mark.parametrize(
