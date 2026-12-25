@@ -201,9 +201,9 @@ def join_lines(text: str, line_break: str) -> str:
         line = " ".join(raw_line.split())
         if not line:
             continue
-        if not joined or line[0] in ",;)":
+        if not joined or line[0] in ",;)" or joined[-1] == "(":
             joined += line
-        elif joined[-1] in ",;:(":
+        elif joined[-1] in ",;:":
             joined += f" {line}"
         else:
             joined += f"{line_break}{line}"

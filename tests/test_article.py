@@ -226,6 +226,12 @@ def test_list_numbers_are_those_that_a_reader_sees(
     assert text_of(f"<ol {attributes}>{items}</ol>") == expected
 
 
+def test_line_break_beside_punctuation_adds_no_second_mark() -> None:
+    rows = "<tr><th>Born</th><td>Oslo,<br>Norway<br>(<br>1999<br>)<br>Died: <br>2020</td></tr>"
+    (field,) = parse(f'<table class="infobox">{rows}</table>').infobox.blocks
+    assert field.text == "Born: Oslo, Norway; (1999); Died: 2020"
+
+
 def test_quotes_and_code_are_kept() -> None:
     body = "<blockquote><p>Q</p></blockquote><pre>x  =\n 1</pre>"
     assert text_of(body) == "> Q\n\n```\nx  =\n 1\n```"
