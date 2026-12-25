@@ -11,6 +11,8 @@ from wikizim.models import NotFoundError, SearchMode, UsageError, WikiError
 from wikizim.render import render_find
 from wikizim.wiki import AUTO_TITLE_HITS, SNIPPET_CHARS, ZimWiki
 
+ZSTANDARD_MARK = b"\x28\xb5\x2f\xfd"
+
 
 def test_info_reports_the_snapshot(wiki: ZimWiki) -> None:
     info = wiki.info()
@@ -371,3 +373,20 @@ def test_unreadable_archive_is_reported(tmp_path: Path) -> None:
         with pytest.raises(WikiError) as caught:
             ZimWiki(path)
         assert caught.value.exit_code == 1
+
+
+@pytest.mark.parametrize("mode", ["title", "fulltext", None])
+def test_damage_inside_an_archive_is_reported(tmp_path: Path, mode: SearchMode | None) -> None:
+    path = write_archive(tmp_path / "damaged.zim", fulltext_index=True)
+    # Every compressed cluster begins with this mark. The last has the metadata,
+    # which must stay whole for the archive to open.
+    before, *articles, metadata = path.read_bytes().split(ZSTANDARD_MARK)
+    assert articles
+    damaged = [b"\xff" * 64 + cluster[64:] for cluster in articles]
+    path.write_bytes(ZSTANDARD_MARK.join([before, *damaged, metadata]))
+
+    wiki = ZimWiki(path)
+    with pytest.raises(WikiError) as caught:
+        wiki.search("granite", mode=mode) if mode else wiki.read("Granite")
+    assert caught.value.exit_code == 1
+    assert str(path) in str(caught.value)

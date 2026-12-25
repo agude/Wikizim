@@ -165,7 +165,9 @@ class _PageItem(Item):
 
 
 def write_archive(path: Path, *, fulltext_index: bool, source: str = "en.wikipedia.org") -> Path:
-    with Creator(path).config_indexing(fulltext_index, "eng") as creator:
+    # Small clusters keep articles apart from the metadata, as in a real archive.
+    creator = Creator(path).config_indexing(fulltext_index, "eng").config_clustersize(1024)
+    with creator:
         for page in PAGES:
             creator.add_item(_PageItem(page))
         for redirect_path, (title, target) in REDIRECTS.items():

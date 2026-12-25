@@ -3,6 +3,7 @@
 import html
 import re
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from itertools import chain, count, islice, takewhile
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
@@ -75,10 +76,8 @@ class ArticleArchive:
         if not archive_path.is_file():
             raise WikiError(f"Archive not found: {archive_path}")
         self.archive_path = archive_path
-        try:
+        with self._damage_reported():
             self._archive = Archive(archive_path)
-        except RuntimeError as error:
-            raise WikiError(f"Cannot open {archive_path}: {error}") from error
         self.snapshot_date = self._metadata("Date")
 
     @property
@@ -104,25 +103,28 @@ class ArticleArchive:
         return f"https://{host}/wiki/{quote(path, safe='/:(),')}"
 
     def article_html(self, path: str) -> str:
-        return _decode(self._archive.get_entry_by_path(path).get_item().content)
+        with self._damage_reported():
+            return _decode(self._archive.get_entry_by_path(path).get_item().content)
 
     def resolve(self, name: str) -> ResolvedEntry:
         """Find an article by path or title, and follow its redirects."""
-        for path in _path_spellings(name):
-            if self._archive.has_entry_by_path(path):
-                resolved = self._follow(self._archive.get_entry_by_path(path))
-                if resolved is not None:
-                    return resolved
-        for title in _title_spellings(name):
-            if self._archive.has_entry_by_title(title):
-                resolved = self._follow(self._archive.get_entry_by_title(title))
-                if resolved is not None:
-                    return resolved
+        with self._damage_reported():
+            for path in _path_spellings(name):
+                if self._archive.has_entry_by_path(path):
+                    resolved = self._follow(self._archive.get_entry_by_path(path))
+                    if resolved is not None:
+                        return resolved
+            for title in _title_spellings(name):
+                if self._archive.has_entry_by_title(title):
+                    resolved = self._follow(self._archive.get_entry_by_title(title))
+                    if resolved is not None:
+                        return resolved
         raise NotFoundError(f"No article named {name!r}.", self._suggestions(name))
 
     def title_matches(self, query: str) -> Iterator[ResolvedEntry]:
         """Yield distinct articles whose title, or a redirect to it, matches."""
-        search = SuggestionSearcher(self._archive).suggest(query)
+        with self._damage_reported():
+            search = SuggestionSearcher(self._archive).suggest(query)
         batches = (
             list(search.get_results(start, RESULT_BATCH_SIZE))
             for start in count(0, RESULT_BATCH_SIZE)
@@ -132,17 +134,28 @@ class ArticleArchive:
     def text_matches(self, query: str) -> tuple[Iterator[ResolvedEntry], int]:
         """Return distinct full-text matches, and the estimated number of all."""
         text_query = Query().set_query(" ".join(keywords(query)))
-        search = Searcher(self._archive).search(text_query)
+        with self._damage_reported():
+            search = Searcher(self._archive).search(text_query)
+            estimated_total = search.get_estimated_matches()
         batches = (
             [result.path for result in search.get_results(start, RESULT_BATCH_SIZE)]
             for start in count(0, RESULT_BATCH_SIZE)
         )
-        return self._resolve_distinct(batches), search.get_estimated_matches()
+        return self._resolve_distinct(batches), estimated_total
+
+    @contextmanager
+    def _damage_reported(self) -> Iterator[None]:
+        try:
+            yield
+        except (RuntimeError, UnicodeDecodeError) as error:
+            # libzim quotes the damaged bytes, and those need not be text.
+            raise WikiError(f"Cannot read {self.archive_path}: {error}") from error
 
     def _metadata(self, name: str) -> str:
         if name not in self._archive.metadata_keys:
             return ""
-        return _decode(self._archive.get_metadata(name))
+        with self._damage_reported():
+            return _decode(self._archive.get_metadata(name))
 
     def _suggestions(self, name: str) -> list[Candidate]:
         words = name.replace("_", " ")
@@ -156,7 +169,8 @@ class ArticleArchive:
         """Yield the articles that batches of paths lead to, up to an empty batch."""
         paths = chain.from_iterable(takewhile(bool, batches))
         followed = (self._follow(self._archive.get_entry_by_path(path)) for path in paths)
-        return distinct_articles(entry for entry in followed if entry is not None)
+        with self._damage_reported():
+            yield from distinct_articles(entry for entry in followed if entry is not None)
 
     def _follow(self, entry: Entry) -> ResolvedEntry | None:
         """Follow redirects to an article. Return None if they lead elsewhere."""
