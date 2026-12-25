@@ -184,12 +184,19 @@ def test_search_without_a_text_index_warns_and_uses_titles(unindexed_archive_pat
     assert "Granite" in [hit.path for hit in result.hits]
 
 
-def test_outline_sizes_equal_what_read_returns(wiki: ZimWiki) -> None:
-    outline = wiki.outline("Granite")
-    assert outline.total_chars == wiki.read("Granite").total_chars
-    assert [section.id for section in outline.sections] == ["0", "1", "1.1", "2"]
+@pytest.mark.parametrize(
+    ("article", "section_ids"),
+    # The second is a disambiguation page.
+    [("Granite", ["0", "1", "1.1", "2"]), ("Basalt", ["0"])],
+)
+def test_outline_sizes_equal_what_read_returns(
+    wiki: ZimWiki, article: str, section_ids: list[str]
+) -> None:
+    outline = wiki.outline(article)
+    assert outline.total_chars == wiki.read(article).total_chars
+    assert [section.id for section in outline.sections] == section_ids
     for section in outline.sections:
-        assert section.size_chars == wiki.read("Granite", sections=[section.id]).total_chars
+        assert section.size_chars == wiki.read(article, sections=[section.id]).total_chars
 
 
 def test_outline_separates_hatnotes_from_the_lead(wiki: ZimWiki) -> None:

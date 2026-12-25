@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import replace
 from itertools import chain, islice
 from pathlib import Path
 from typing import Literal
@@ -87,7 +88,7 @@ class ZimWiki:
         )
 
     def outline(self, article: str, *, include_lead: bool = True) -> ArticleOutline:
-        entry, parsed = self._load(article, TextOptions())
+        entry, parsed = self._load_to_read(article, TextOptions())
         lead_blocks = parsed.sections[0].blocks
         return ArticleOutline(
             article=self._header(entry, parsed),
@@ -178,11 +179,7 @@ class ZimWiki:
         _require_at_least(0, offset=offset)
 
         options = TextOptions(include_links=include_links, include_refs=include_refs)
-        entry, parsed = self._load(article, options)
-        if parsed.is_disambiguation and not include_links:
-            options = TextOptions(include_links=True, include_refs=include_refs)
-            parsed = self._parse(entry, options)
-
+        entry, parsed = self._load_to_read(article, options)
         chosen = _choose_sections(parsed, sections, include_subsections)
         blocks = [block for section in chosen for block in section.blocks]
         page = _Page(blocks, offset, max_chars)
@@ -215,6 +212,13 @@ class ZimWiki:
     def _load(self, name: str, options: TextOptions) -> tuple[ResolvedEntry, Article]:
         entry = self._archive.resolve(name)
         return entry, self._parse(entry, options)
+
+    def _load_to_read(self, name: str, options: TextOptions) -> tuple[ResolvedEntry, Article]:
+        """Load an article, with links if it is a disambiguation page."""
+        entry, parsed = self._load(name, options)
+        if parsed.is_disambiguation and not options.include_links:
+            parsed = self._parse(entry, replace(options, include_links=True))
+        return entry, parsed
 
     def _parse(self, entry: ResolvedEntry, options: TextOptions) -> Article:
         return parse_article(
