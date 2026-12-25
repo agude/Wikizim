@@ -1,5 +1,6 @@
 """Tests for searching and reading an archive through ZimWiki."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -225,7 +226,7 @@ def test_section_name_must_match_one_section(
 
 
 @pytest.mark.parametrize("article", ["Granite", "List_of_quarries"])
-@pytest.mark.parametrize("max_chars", [7, 60, 300])
+@pytest.mark.parametrize("max_chars", [1, 7, 60, 300])
 def test_pages_join_into_the_whole_text(wiki: ZimWiki, article: str, max_chars: int) -> None:
     whole = wiki.read(article, max_chars=100_000)
     assert not whole.truncated
@@ -234,13 +235,13 @@ def test_pages_join_into_the_whole_text(wiki: ZimWiki, article: str, max_chars: 
     joined = ""
     while offset is not None:
         page = wiki.read(article, max_chars=max_chars, offset=offset)
-        assert page.next_offset is None or page.next_offset <= offset + max_chars
-        joined += page.text
+        own_header = whole.text[offset:].lstrip("\n").startswith(header)
+        text = page.text if own_header else page.text.removeprefix(header)
+        assert 0 < len(text) <= max_chars
+        joined += text
         offset = page.next_offset
-    # Pages drop the space between blocks, and repeat the header of a table.
-    assert "".join(joined.replace(header, "").split()) == "".join(
-        whole.text.replace(header, "").split()
-    )
+    # Pages drop the space between blocks.
+    assert "".join(joined.split()) == "".join(whole.text.split())
 
 
 def test_page_inside_a_table_repeats_its_header(wiki: ZimWiki) -> None:
@@ -249,6 +250,16 @@ def test_page_inside_a_table_repeats_its_header(wiki: ZimWiki) -> None:
     second = wiki.read("List of quarries", max_chars=300, offset=first.next_offset)
     assert first.text.endswith("|")
     assert second.text.startswith("| Quarry | Depth |\n| --- | --- |\n| Quarry ")
+
+
+@pytest.mark.parametrize("article", ["Granite", "List_of_quarries"])
+def test_offset_between_blocks_reads_the_next_block(wiki: ZimWiki, article: str) -> None:
+    text = wiki.read(article, max_chars=100_000).text
+    breaks = [match.span() for match in re.finditer(r"\n+(?!\|? ?---)", text)]
+    assert breaks
+    for start, end in breaks:
+        expected = wiki.read(article, offset=end).text
+        assert wiki.read(article, offset=start).text == expected
 
 
 def test_offset_past_the_end_is_an_error(wiki: ZimWiki) -> None:

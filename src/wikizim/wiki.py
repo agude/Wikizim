@@ -261,6 +261,9 @@ class _Page:
         if offset and offset >= self.total_chars:
             raise UsageError(f"Offset {offset} is past the end ({self.total_chars} characters).")
 
+        # An offset between two blocks means the start of the second.
+        while full_text.startswith("\n", offset):
+            offset += 1
         self.end = _page_end(full_text, starts, offset, max_chars)
         self.text = full_text[offset : self.end].strip("\n")
         header = _resumed_table_header(blocks, starts, offset)
