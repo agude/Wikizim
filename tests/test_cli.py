@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -151,6 +152,25 @@ def test_query_that_looks_like_the_json_flag_is_a_query(
     assert capsys.readouterr().err.startswith("wiki: ")
 
 
+def test_search_describes_each_hit(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["search", "granitic rock", "--mode", "title"]) == 0
+    text = capsys.readouterr().out
+    assert "1. Granite (" in text
+    assert "via 'Granitic rock'" in text
+    assert "path: Granite\n" in text
+
+    assert main(["search", "basalt", "--mode", "title"]) == 0
+    assert "disambiguation page" in capsys.readouterr().out
+
+
+def test_find_tells_that_matches_are_missing(capsys: pytest.CaptureFixture[str]) -> None:
+    arguments = ["find", "List of quarries", "quarry"]
+    assert main([*arguments, "--limit", "2"]) == 0
+    assert "--limit" in capsys.readouterr().out
+    assert main([*arguments, "--limit", "100"]) == 0
+    assert "--limit" not in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(
     ("arguments", "path", "section_id"),
     [
@@ -170,17 +190,37 @@ def test_printed_continuation_runs_in_a_shell(
     assert main(["read", "--max-chars", "12", *arguments]) == 0
     match = re.search(r"Continue: (wiki .*)\]$", capsys.readouterr().out)
     assert match
+    result = run_in_shell(match.group(1), tmp_path)
+    assert result["article"]["path"] == path
+    assert result["section_ids"] == [section_id]
+    assert 0 < result["offset"] <= 12
 
+
+@pytest.mark.parametrize("query", ["the granite's", "-granite"])
+def test_printed_search_continuation_runs_in_a_shell(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, query: str
+) -> None:
+    arguments = ["search", "--mode=fulltext", "--no-snippets", "--limit=1"]
+    assert main([*arguments, "--limit=2", "--json", "--", query]) == 0
+    expected = json.loads(capsys.readouterr().out)["hits"]
+    assert len(expected) == 2
+
+    assert main([*arguments, "--", query]) == 0
+    match = re.search(r"More: (wiki .*)\]$", capsys.readouterr().out)
+    assert match
+    assert run_in_shell(match.group(1), tmp_path)["hits"] == expected[1:]
+
+
+def run_in_shell(command: str, tmp_path: Path) -> dict[str, Any]:
+    """Run a printed wiki command as a shell reads it, and return its JSON."""
     recorder = tmp_path / "wiki"
     recorder.write_text(f'#!/bin/sh\nexec {sys.executable} -m wikizim --json "$@"\n')
     recorder.chmod(0o755)
     finished = subprocess.run(
-        ["/bin/sh", "-c", f'PATH="{tmp_path}:$PATH"; {match.group(1)}'],
+        ["/bin/sh", "-c", f'PATH="{tmp_path}:$PATH"; {command}'],
         capture_output=True,
         text=True,
         check=True,
     )
-    result = json.loads(finished.stdout)
-    assert result["article"]["path"] == path
-    assert result["section_ids"] == [section_id]
-    assert 0 < result["offset"] <= 12
+    result: dict[str, Any] = json.loads(finished.stdout)
+    return result

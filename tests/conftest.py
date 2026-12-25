@@ -19,7 +19,8 @@ SNAPSHOT_DATE = "2026-01-15"
 class Page:
     path: str
     title: str
-    html: str
+    content: str
+    mimetype: str = "text/html"
 
 
 def article(body: str) -> str:
@@ -152,6 +153,10 @@ PAGES = [
     Page("Rock_cooling", "Rock cooling", section_stub("Granite#rate")),
     Page("Lost_section", "Lost section", section_stub("Granite#No_such_anchor")),
     Page("Missing_target", "Missing target", section_stub("Not_in_this_archive#Part")),
+    # Two section redirects that lead to each other.
+    Page("Loop_A", "Loop A", section_stub("Loop_B#Part")),
+    Page("Loop_B", "Loop B", section_stub("Loop_A#Part")),
+    Page("Style.css", "Granite style", "p { color: gray }", mimetype="text/css"),
     Page('Quoted_"stub"', 'Quoted "stub"', section_stub('Granite#"Mason\'s"_rock')),
 ]
 REDIRECTS = {"Granitic_rock": ("Granitic rock", "Granite")}
@@ -169,10 +174,10 @@ class _PageItem(Item):
         return self.page.title
 
     def get_mimetype(self) -> str:
-        return "text/html"
+        return self.page.mimetype
 
     def get_contentprovider(self) -> StringProvider:
-        return StringProvider(self.page.html)
+        return StringProvider(self.page.content)
 
     def get_hints(self) -> dict[Hint, int]:
         return {Hint.FRONT_ARTICLE: 1}

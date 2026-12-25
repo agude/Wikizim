@@ -202,6 +202,10 @@ def test_nested_and_numbered_lists_keep_their_structure() -> None:
     assert text_of(body) == "- a\n  1. b\n  2. c\n- d"
 
 
+def test_preformatted_formula_is_not_code() -> None:
+    assert text_of('<pre>x = <math alttext="y"></math></pre>') == "x = $y$"
+
+
 def test_nested_list_is_found_inside_a_wrapper() -> None:
     body = (
         "<ul><li>a<div><p><span><!-- x --></span></p><ul><li>b<ul><li>c</li></ul></li></ul></div>"

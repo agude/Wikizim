@@ -44,6 +44,15 @@ def test_redirect_to_a_section_is_followed(
     assert (header.path, header.redirect_section_id) == ("Granite", section_id)
 
 
+@pytest.mark.parametrize("name", ["Loop A", "Style.css", "Granite style"])
+def test_entry_that_leads_to_no_article_is_not_one(wiki: ZimWiki, name: str) -> None:
+    with pytest.raises(NotFoundError) as caught:
+        wiki.resolve(name)
+    assert not {"Loop_A", "Loop_B", "Style.css"} & {
+        candidate.id for candidate in caught.value.candidates
+    }
+
+
 def test_title_that_begins_with_a_slash(wiki: ZimWiki) -> None:
     assert wiki.resolve("/dev/null").path == "/dev/null"
     header = wiki.outline("Null device").article
