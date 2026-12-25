@@ -4,6 +4,7 @@ import argparse
 import dataclasses
 import json
 import os
+import re
 import sys
 from collections.abc import Sequence
 from itertools import takewhile
@@ -178,14 +179,13 @@ def _archive_path(requested: str | None) -> Path:
         return Path(configured).expanduser()
     data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     directory = data_home / "wikizim"
-    # The names end in a year and a month, so they sort by date.
     archives = sorted(
         (
             path
             for path in directory.glob(DEFAULT_ARCHIVE_PATTERN)
-            if PARTIAL_ARCHIVE_MARK not in path.name
+            if PARTIAL_ARCHIVE_MARK not in path.name and path.is_file()
         ),
-        key=lambda path: (path.stem[-7:], path.name),
+        key=lambda path: (_archive_month(path), path.name),
     )
     if not archives:
         raise UsageError(
@@ -193,6 +193,12 @@ def _archive_path(requested: str | None) -> Path:
             f"{DEFAULT_ARCHIVE_PATTERN} in {directory}."
         )
     return archives[-1]
+
+
+def _archive_month(path: Path) -> str:
+    # A browser can add to the end of a name, as in "..._2026-06 (1).zim".
+    months = re.findall(r"\d{4}-\d{2}", path.name)
+    return months[-1] if months else ""
 
 
 def _next_command(options: argparse.Namespace, next_offset: int | None) -> str:

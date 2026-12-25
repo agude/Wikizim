@@ -105,6 +105,9 @@ def test_archive_flag_works_on_either_side_of_the_command(
         (["all_nopic_2026-03", "all_maxi_2026-08", "all_mini_2026-12"], "all_maxi_2026-08"),
         (["all_nopic_2026-08", "all_maxi_2026-08"], "all_nopic_2026-08"),
         (["all_maxi_2026-08", "all_nopic_2026-08"], "all_nopic_2026-08"),
+        (["all_nopic_2026-06 (1)", "all_nopic_2026-08"], "all_nopic_2026-08"),
+        (["all_nopic_2026-06", "all_nopic_2026-08 (1)"], "all_nopic_2026-08 (1)"),
+        (["all_nopic_2026-06", "all_renamed"], "all_nopic_2026-06"),
     ],
 )
 def test_default_archive_is_the_newest_complete_one(
@@ -121,6 +124,8 @@ def test_default_archive_is_the_newest_complete_one(
     directory.mkdir()
     for name in names:
         shutil.copy(archive_path, directory / f"wikipedia_en_{name}.zim")
+    # A dead link to a removed archive is not a choice.
+    (directory / "wikipedia_en_all_nopic_2027-01.zim").symlink_to(tmp_path / "removed.zim")
 
     assert main(["info", "--json"]) == (0 if expected else 2)
     if expected:
