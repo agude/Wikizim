@@ -143,6 +143,8 @@ LONG_TABLE = article(
     + "</table>"
 )
 
+LANGUAGES = article("<p>Die Maßeinheit, die Einheit, η αμετρία, το μετρία, 大東京都.</p>")
+
 TWIN_TABLES = article(
     '<table class="wikitable"><tr><th>Lode</th></tr><tr><td>1</td></tr><tr><td>2</td></tr></table>'
     * 2
@@ -159,6 +161,7 @@ PAGES = [
     Page("Mining", "Mining", MINING),
     Page("Prices", "Prices", PRICES),
     Page("Cuts", "Cuts", CUTS),
+    Page("Languages", "Languages", LANGUAGES),
     Page("Twin_tables", "Twin tables", TWIN_TABLES),
     Page(
         "Basalt",

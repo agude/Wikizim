@@ -157,6 +157,23 @@ def test_snippet_marks_words_and_not_parts_of_them(wiki: ZimWiki) -> None:
     assert hit.snippet == "A question of zirconia is not one of **ion**s."
 
 
+@pytest.mark.parametrize(
+    ("word", "marked"),
+    [
+        ("einheit", "Maßeinheit, die **Einheit**,"),
+        ("μετρία", "αμετρία, το **μετρία**,"),
+        # Chinese has no spaces, so a word can begin anywhere.
+        ("東京", "大**東京**都"),
+    ],
+)
+def test_snippet_finds_the_beginning_of_words_in_any_alphabet(
+    wiki: ZimWiki, word: str, marked: str
+) -> None:
+    (hit,) = wiki.search(word, mode="fulltext").hits
+    assert marked in hit.snippet
+    assert hit.snippet.count("**") == 2
+
+
 def test_snippet_comes_from_the_infobox_when_only_it_matches(wiki: ZimWiki) -> None:
     (hit,) = wiki.search("beryl yield", mode="fulltext").hits
     assert (hit.snippet_section_id, hit.snippet) == ("infobox", "**Beryl** **yield**: 9 kg")

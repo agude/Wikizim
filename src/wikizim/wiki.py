@@ -351,20 +351,20 @@ def _best_snippet(parsed: Article, query: str) -> tuple[Section, str]:
 
     An infobox field is chosen only if no paragraph is as good.
     """
-    words = [_word_pattern(word) for word in _query_words(query)]
+    words = _query_words(query)
     best_section, best_block, best_score = parsed.sections[0], Block("paragraph", ""), -1
     for section in [*parsed.sections, parsed.infobox]:
         for block in section.blocks:
             if block.kind in ("heading", "hatnote", "code"):
                 continue
             folded = _fold(block.text)
-            score = sum(word.search(folded) is not None for word in words)
+            score = sum(any(_find_word(folded, word)) for word in words)
             if score > best_score:
                 best_section, best_block, best_score = section, block, score
     return best_section, _excerpt(best_block, words)
 
 
-def _excerpt(block: Block, words: list[re.Pattern[str]]) -> str:
+def _excerpt(block: Block, words: list[str]) -> str:
     """Cut a text to the snippet length, around its first match.
 
     Cut between words, unless that would leave the match out.
@@ -476,17 +476,26 @@ def _all_words_finder(query: str, case_sensitive: bool) -> SpanFinder:
     return find_spans
 
 
-def _word_pattern(word: str) -> re.Pattern[str]:
-    """Match the beginning of a word in folded text.
+def _find_word(folded_text: str, word: str) -> Iterator[tuple[int, int]]:
+    """Yield the spans of a word where it begins a word of the text.
 
-    The index finds "ions" for "ion", but it does not find "question".
+    The index finds "ions" for "ion", but it does not find "question". It does
+    find any part of a Chinese or Japanese phrase, which has no spaces.
     """
-    return re.compile(rf"(?<![a-z0-9]){re.escape(word)}")
+    for match in re.finditer(re.escape(word), folded_text):
+        before = folded_text[max(match.start() - 1, 0) : match.start()]
+        if not (_is_letter_of_spaced_text(before) and _is_letter_of_spaced_text(word[0])):
+            yield match.span()
 
 
-def _word_spans(text: str, words: list[re.Pattern[str]]) -> list[tuple[int, int]]:
+def _is_letter_of_spaced_text(character: str) -> bool:
+    # Alphabets with capitals put spaces between words.
+    return character.isdigit() or character.lower() != character.upper()
+
+
+def _word_spans(text: str, words: list[str]) -> list[tuple[int, int]]:
     folded = _fold(text)
-    return _merge_spans(match.span() for word in words for match in word.finditer(folded))
+    return _merge_spans(span for word in words for span in _find_word(folded, word))
 
 
 def _merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
