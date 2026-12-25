@@ -12,6 +12,7 @@ package with a `src/` layout, and supports Python 3.11 and newer.
 | `src/wikizim/archive.py` | Finds and fetches pages. The only module that imports libzim. |
 | `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
 | `src/wikizim/wiki.py` | `ZimWiki`: the library interface. |
+| `src/wikizim/render.py`, `cli.py` | The `wiki` command. |
 
 Facts about Kiwix archives that the code depends on:
 

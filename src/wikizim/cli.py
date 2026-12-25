@@ -1,22 +1,247 @@
 """Command-line interface for wikizim."""
 
 import argparse
+import dataclasses
+import json
+import os
+import sys
 from collections.abc import Sequence
+from itertools import takewhile
+from pathlib import Path
+from typing import Any, NoReturn
 
-from wikizim import __version__
+from wikizim import __version__, render
+from wikizim.models import NotFoundError, UsageError, WikiError
+from wikizim.wiki import DEFAULT_MAX_CHARS, ZimWiki
+
+ARCHIVE_VARIABLE = "WIKI_ZIM_PATH"
+# Only complete archives, so that a partial one is never a silent default: a
+# subject archive lacks most articles, and a mini archive has only their leads.
+DEFAULT_ARCHIVE_PATTERN = "wikipedia_en_all_*.zim"
+PARTIAL_ARCHIVE_MARK = "_mini_"
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        raise UsageError(f"{message}. Run '{self.prog} --help' for usage.")
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the argument parser for wiki."""
-    parser = argparse.ArgumentParser(
-        prog="wiki",
-        description="A short description of wiki.",
-    )
+    parser = _Parser(prog="wiki", description="Search and read an offline Wikipedia archive.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    _add_common_options(parser, default=None)
+
+    # Suppressed defaults keep a subcommand from overwriting a value that was
+    # given before it.
+    common = _Parser(add_help=False)
+    _add_common_options(common, default=argparse.SUPPRESS)
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    commands.add_parser("info", parents=[common], help="Describe the archive.")
+
+    search = commands.add_parser("search", parents=[common], help="Find articles.")
+    search.add_argument("query", help="A few keywords. Full-text matches contain every one.")
+    search.add_argument("--mode", choices=["auto", "title", "fulltext"], default="auto")
+    search.add_argument("--limit", type=int, default=10)
+    search.add_argument("--offset", type=int, default=0)
+    search.add_argument("--no-snippets", action="store_true")
+
+    outline = commands.add_parser(
+        "outline", parents=[common], help="Show an article's lead and numbered sections."
+    )
+    _add_article(outline)
+    outline.add_argument("--no-lead", action="store_true")
+
+    find = commands.add_parser("find", parents=[common], help="Search within one article.")
+    _add_article(find)
+    find.add_argument("query")
+    find.add_argument("--regex", action="store_true")
+    find.add_argument("--case-sensitive", action="store_true")
+    find.add_argument("--context", type=int, default=1, help="Neighboring paragraphs to show.")
+    find.add_argument("--limit", type=int, default=10)
+
+    read = commands.add_parser("read", parents=[common], help="Read an article or its sections.")
+    _add_article(read)
+    read.add_argument(
+        "--section",
+        action="append",
+        metavar="ID_OR_HEADING",
+        help="Repeatable. Also takes 'lead' and 'infobox'.",
+    )
+    read.add_argument("--no-subsections", action="store_true")
+    read.add_argument("--offset", type=int, default=0)
+    read.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS)
+    read.add_argument("--include-links", action="store_true")
+    read.add_argument("--include-refs", action="store_true")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run wiki and return its exit status."""
-    build_parser().parse_args(argv)
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    # A usage error ends parsing early, so look for the flag directly first.
+    wants_json = "--json" in takewhile(lambda argument: argument != "--", arguments)
+    try:
+        options = build_parser().parse_args(arguments)
+        wants_json = options.json
+        print(_run(options))
+    except WikiError as error:
+        _report(error, wants_json)
+        return error.exit_code
     return 0
+
+
+def _run(options: argparse.Namespace) -> str:
+    wiki = ZimWiki(_archive_path(options.zim))
+    result, text = _COMMANDS[options.command](wiki, options)
+    for warning in getattr(result, "warnings", []):
+        print(f"wiki: warning: {warning}", file=sys.stderr)
+    if options.json:
+        return json.dumps(dataclasses.asdict(result), ensure_ascii=False)
+    return text
+
+
+def _run_info(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
+    result = wiki.info()
+    return result, render.render_info(result)
+
+
+def _run_search(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
+    result = wiki.search(
+        options.query,
+        mode=options.mode,
+        limit=options.limit,
+        offset=options.offset,
+        snippets=not options.no_snippets,
+    )
+    return result, render.render_search(result, _next_command(options, result.next_offset))
+
+
+def _run_outline(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
+    result = wiki.outline(options.article, include_lead=not options.no_lead)
+    return result, render.render_outline(result)
+
+
+def _run_find(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
+    result = wiki.find(
+        options.article,
+        options.query,
+        regex=options.regex,
+        case_sensitive=options.case_sensitive,
+        context=options.context,
+        limit=options.limit,
+    )
+    return result, render.render_find(result)
+
+
+def _run_read(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
+    result = wiki.read(
+        options.article,
+        sections=options.section,
+        include_subsections=not options.no_subsections,
+        offset=options.offset,
+        max_chars=options.max_chars,
+        include_links=options.include_links,
+        include_refs=options.include_refs,
+    )
+    return result, render.render_read(result, _next_command(options, result.next_offset))
+
+
+_COMMANDS = {
+    "info": _run_info,
+    "search": _run_search,
+    "outline": _run_outline,
+    "find": _run_find,
+    "read": _run_read,
+}
+
+
+def _add_common_options(parser: argparse.ArgumentParser, default: str | None) -> None:
+    parser.add_argument(
+        "--zim",
+        metavar="PATH",
+        default=default,
+        help=f"Archive to read. Default: ${ARCHIVE_VARIABLE}, then the newest "
+        f"{DEFAULT_ARCHIVE_PATTERN} in the data directory.",
+    )
+    parser.add_argument("--json", action="store_true", default=default or False, help="Print JSON.")
+
+
+def _add_article(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("article", help="A path from search results, or a title.")
+
+
+def _archive_path(requested: str | None) -> Path:
+    configured = requested or os.environ.get(ARCHIVE_VARIABLE)
+    if configured:
+        return Path(configured).expanduser()
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    directory = data_home / "wikizim"
+    # The names end in a year and a month, so they sort by date.
+    archives = sorted(
+        (
+            path
+            for path in directory.glob(DEFAULT_ARCHIVE_PATTERN)
+            if PARTIAL_ARCHIVE_MARK not in path.name
+        ),
+        key=lambda path: (path.stem[-7:], path.name),
+    )
+    if not archives:
+        raise UsageError(
+            f"No archive. Pass --zim, set {ARCHIVE_VARIABLE}, or put "
+            f"{DEFAULT_ARCHIVE_PATTERN} in {directory}."
+        )
+    return archives[-1]
+
+
+def _next_command(options: argparse.Namespace, next_offset: int | None) -> str:
+    """Repeat the command with a new offset and every other option unchanged.
+
+    An offset counts characters of the text that the other options produce,
+    so dropping one of them would resume in the wrong place.
+    """
+    arguments: list[str] = []
+    positional: list[str] = []
+    for name, value in vars(options).items():
+        flag = f"--{name.replace('_', '-')}"
+        if name == "command" or value is None or value is False:
+            continue
+        if name in ("article", "query"):
+            positional.append(value)
+        elif name == "offset":
+            continue
+        elif value is True:
+            arguments.append(flag)
+        elif isinstance(value, list):
+            arguments += [part for item in value for part in _option(flag, item)]
+        elif value != _DEFAULTS.get(name):
+            arguments += _option(flag, str(value))
+    arguments += ["--offset", str(next_offset)]
+    if any(value.startswith("-") for value in positional):
+        return render.render_command([options.command, *arguments, "--", *positional])
+    return render.render_command([options.command, *positional, *arguments])
+
+
+def _option(flag: str, value: str) -> list[str]:
+    # A separate value that starts with a hyphen would read as another option.
+    return [f"{flag}={value}"] if value.startswith("-") else [flag, value]
+
+
+_DEFAULTS: dict[str, object] = {"mode": "auto", "limit": 10, "max_chars": DEFAULT_MAX_CHARS}
+
+
+def _report(error: WikiError, wants_json: bool) -> None:
+    candidates = error.candidates if isinstance(error, NotFoundError) else []
+    if wants_json:
+        report = {
+            "error": str(error),
+            "candidates": [dataclasses.asdict(candidate) for candidate in candidates],
+        }
+        print(json.dumps(report, ensure_ascii=False), file=sys.stderr)
+        return
+    print(f"wiki: {error}", file=sys.stderr)
+    if candidates:
+        print("Candidates:", file=sys.stderr)
+    for candidate in candidates:
+        print(f"  {candidate.id}  ({candidate.title})", file=sys.stderr)

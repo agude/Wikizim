@@ -1,9 +1,45 @@
 # wikizim
 
-Search and read an offline copy of Wikipedia from Python. `ZimWiki` reads a
-[Kiwix](https://library.kiwix.org/) ZIM archive directly.
+Search and read an offline copy of Wikipedia from the command line or Python.
+`wiki` reads a [Kiwix](https://library.kiwix.org/) ZIM archive directly, and
+prints compact Markdown that suits a coding agent's context window.
+
+## Archive
+
+1. Download an English Wikipedia archive from
+   [download.kiwix.org](https://download.kiwix.org/zim/wikipedia/). The
+   `wikipedia_en_all_nopic` archives have every article and no images.
+2. Put it in `~/.local/share/wikizim/`, or in `$XDG_DATA_HOME/wikizim/` if you
+   set that variable.
+
+`wiki` uses the first archive that it finds in this order:
+
+1. `--zim PATH`
+2. `$WIKI_ZIM_PATH`
+3. The newest `wikipedia_en_all_*.zim` in that directory, except `mini`
+   archives, which have only the lead of each article
 
 ## Usage
+
+```sh
+wiki info
+wiki search 'electron mass'
+wiki outline 'Electron'
+wiki find 'Electron' 'magnetic moment'
+wiki read 'Electron' --section infobox
+wiki read 'Electron' --section 4.1 --include-refs
+```
+
+Every command takes `--json`. `wiki COMMAND --help` lists the options.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Success, including a search with no matches. |
+| 1 | The archive cannot be read. |
+| 2 | The arguments are invalid, or no archive is configured. |
+| 3 | An article or section name did not resolve. The error lists candidates. |
+
+The same operations are methods of `ZimWiki`:
 
 ```python
 from wikizim.wiki import ZimWiki
