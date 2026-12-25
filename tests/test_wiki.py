@@ -43,6 +43,13 @@ def test_redirect_to_a_section_is_followed(
     assert (header.path, header.redirect_section_id) == ("Granite", section_id)
 
 
+def test_title_that_begins_with_a_slash(wiki: ZimWiki) -> None:
+    assert wiki.resolve("/dev/null").path == "/dev/null"
+    header = wiki.outline("Null device").article
+    assert (header.path, header.redirect_section_id) == ("/dev/null", "1")
+    assert "[Slate](Slate)" in wiki.read("/dev/null", include_links=True).text
+
+
 def test_redirect_loop_is_not_an_article(tmp_path: Path) -> None:
     path = write_archive(tmp_path / "loop.zim", fulltext_index=False)
     redirect = Archive(path).get_entry_by_path("Granitic_rock")

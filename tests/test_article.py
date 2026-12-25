@@ -3,7 +3,7 @@
 import pytest
 
 from wikizim.article import Article, join_blocks, parse_article
-from wikizim.inline import TextOptions
+from wikizim.inline import TextOptions, article_link_target
 
 
 def parse(body: str, anchor: str | None = None, **options: bool) -> Article:
@@ -271,6 +271,30 @@ def test_links_are_archive_paths_when_requested() -> None:
     assert text_of(body, include_links=True) == (
         "[Mercury](<Mercury_(planet)>) [Sub](Folder/Sub) site top"
     )
+
+
+@pytest.mark.parametrize(
+    ("article_path", "href", "target"),
+    [
+        ("Page", "Chaos%3A_A_History", "Chaos:_A_History"),
+        ("Page", "./What%3F", "What?"),
+        ("What?/Sub", "../Other", "Other"),
+        ("What?/Sub", "Other", "What?/Other"),
+        ("100%25/Sub", "Other", "100%25/Other"),
+        # Kiwix writes these for titles that begin with a slash.
+        ("Page", ".//dev/null", "/dev/null"),
+        ("A/B", ".././/dev/null", "/dev/null"),
+        ("/dev/null", "../Unix", "Unix"),
+        ("Page", "../../Other", "Other"),
+        ("Page", "_assets_/style.css", None),
+        ("Page", "/wiki/Other", None),
+        ("Page", "//example.org/", None),
+        ("Page", "mailto:a@example.org", None),
+        ("Page", "http://[example.org", None),
+    ],
+)
+def test_link_leads_to_an_archive_path(article_path: str, href: str, target: str | None) -> None:
+    assert article_link_target(href, article_path) == target
 
 
 def test_word_wrapping_controls_are_removed() -> None:

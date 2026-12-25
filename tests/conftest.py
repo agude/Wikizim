@@ -135,6 +135,12 @@ PAGES = [
             '<li><a href="Granite_(band)">Basalt (band)</a></li></ul>'
         ),
     ),
+    Page(
+        "/dev/null",
+        "/dev/null",
+        article('<h2 id="Use">Use</h2><p>Not made of <a href="../Slate">Slate</a>.</p>'),
+    ),
+    Page("Null_device", "Null device", section_stub("/dev/null#Use")),
     Page("Rock_cooling", "Rock cooling", section_stub("Granite#rate")),
     Page("Lost_section", "Lost section", section_stub("Granite#No_such_anchor")),
     Page("Missing_target", "Missing target", section_stub("Not_in_this_archive#Part")),

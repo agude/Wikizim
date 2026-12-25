@@ -3,7 +3,7 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import unquote, urlsplit
 
 from lxml.html import HtmlElement
 
@@ -214,12 +214,23 @@ def article_link_target(href: str, article_path: str) -> str | None:
     """Return the archive path an internal link points at, or None."""
     if not href or href.startswith("#"):
         return None
-    parts = urlsplit(href)
-    if parts.scheme or parts.netloc or not parts.path:
+    try:
+        parts = urlsplit(href)
+    except ValueError:
+        # Editors make mistakes in external links, such as http://[example.
         return None
-    # A dummy root resolves the ../ that links use in titles containing a slash.
-    resolved = urlsplit(urljoin(f"http://archive/{article_path}", parts.path)).path
-    path = unquote(resolved).lstrip("/")
+    if parts.scheme or parts.netloc or not parts.path or parts.path.startswith("/"):
+        return None
+    # A title can contain slashes, so links use ../ as if it named a folder.
+    # urljoin does not fit: it reads a ? in the path as the start of a query,
+    # and drops the empty segment that begins a title such as /dev/null.
+    segments = article_path.lstrip("/").split("/")[:-1]
+    for segment in parts.path.split("/"):
+        if segment == "..":
+            del segments[-1:]
+        elif segment != ".":
+            segments.append(unquote(segment))
+    path = "/".join(segments)
     return None if path.startswith("_") else path
 
 
