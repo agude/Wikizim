@@ -165,6 +165,30 @@ def test_nested_and_numbered_lists_keep_their_structure() -> None:
     assert text_of(body) == "- a\n  1. b\n  2. c\n- d"
 
 
+def test_nested_list_is_found_inside_a_wrapper() -> None:
+    body = (
+        "<ul><li>a<div><p><span><!-- x --></span></p><ul><li>b<ul><li>c</li></ul></li></ul></div>"
+        '<div class="navbox"><ul><li>x</li></ul></div><ul style="display:none"><li>x</li></ul>'
+        "</li></ul>"
+    )
+    assert text_of(body) == "- a\n  - b\n    - c"
+
+
+@pytest.mark.parametrize(
+    ("attributes", "items", "expected"),
+    [
+        ("", '<li style="display:none">x</li><li>a</li>', "1. a"),
+        ('start="3"', "<li>a</li><li>b</li>", "3. a\n4. b"),
+        ("", '<li>a</li><li value="5">b</li><li>c</li>', "1. a\n5. b\n6. c"),
+        ('start="x"', "<li>a</li>", "1. a"),
+    ],
+)
+def test_list_numbers_are_those_that_a_reader_sees(
+    attributes: str, items: str, expected: str
+) -> None:
+    assert text_of(f"<ol {attributes}>{items}</ol>") == expected
+
+
 def test_quotes_and_code_are_kept() -> None:
     body = "<blockquote><p>Q</p></blockquote><pre>x  =\n 1</pre>"
     assert text_of(body) == "> Q\n\n```\nx  =\n 1\n```"

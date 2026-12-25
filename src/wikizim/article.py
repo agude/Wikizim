@@ -184,14 +184,17 @@ class _ArticleBuilder:
         self.headings.append(heading)
 
     def _add_list(self, list_element: HtmlElement, depth: int) -> None:
-        for number, item in enumerate(list_element.iterchildren("li"), start=1):
+        number = _list_number(list_element.get("start"), 1)
+        for item in list_element.iterchildren("li"):
             if is_skipped(item):
                 continue
+            number = _list_number(item.get("value"), number)
             text = self.renderer.render(item, skip=lambda child: child.tag in LIST_TAGS)
             marker = f"{number}." if list_element.tag == "ol" else "-"
             self._add("list_item", f"{'  ' * depth}{marker} {text}" if text else "")
-            for nested in item.iterchildren(*LIST_TAGS):
+            for nested in _outermost_lists(item):
                 self._add_list(nested, depth + 1)
+            number += 1
 
     def _add_code(self, element: HtmlElement) -> None:
         if element.find(".//math") is not None:
@@ -286,6 +289,22 @@ def _has_term(definition: HtmlElement) -> bool:
     """Tell a definition from text that uses the same markup for its indent."""
     parent = definition.getparent()
     return parent is not None and parent.find("dt") is not None
+
+
+def _outermost_lists(element: HtmlElement) -> Iterator[HtmlElement]:
+    """Yield the visible lists in an element, but not those nested in them."""
+    for child in element.iterchildren("*"):
+        if is_skipped(child):
+            continue
+        if child.tag in LIST_TAGS:
+            yield child
+        else:
+            yield from _outermost_lists(child)
+
+
+def _list_number(attribute: str | None, default: int) -> int:
+    value = (attribute or "").strip()
+    return int(value) if re.fullmatch(r"-?[0-9]{1,9}", value) else default
 
 
 def _content_root(document: HtmlElement) -> HtmlElement:
