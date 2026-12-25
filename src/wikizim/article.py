@@ -19,7 +19,9 @@ from wikizim.inline import (
     is_reference,
     is_skipped,
     join_lines,
+    mark_verbatim,
     reference_label,
+    split_marks,
 )
 from wikizim.models import Block, BlockKind, Section
 
@@ -176,14 +178,14 @@ class _ArticleBuilder:
 
     def _add(self, kind: BlockKind, text: str, table_header: str = "") -> None:
         if text:
-            self.sections[-1].blocks.append(Block(kind, text, table_header))
+            self.sections[-1].blocks.append(_block(kind, text, table_header))
 
     def _add_text(self, pieces: list[str], kind: BlockKind) -> None:
         text = join_lines("".join(pieces), " ")
         self._add(kind, f"{TEXT_MARKERS.get(kind, '')}{text}" if text else "")
 
     def _start_section(self, heading: HtmlElement) -> None:
-        title = self.renderer.render(heading)
+        title = self.renderer.render_plain(heading)
         level = int(str(heading.tag)[1])
         self.sections.append(Section("", title, level))
         self.headings.append(heading)
@@ -206,7 +208,7 @@ class _ArticleBuilder:
             self._add("paragraph", self.renderer.render(element))
             return
         code = "".join(element.itertext()).strip("\n")
-        self._add("code", f"```\n{code}\n```" if code.strip() else "")
+        self._add("code", mark_verbatim(f"```\n{code}\n```") if code.strip() else "")
 
     def _add_infobox(self, table: HtmlElement) -> None:
         for row in _table_rows(table):
@@ -214,7 +216,7 @@ class _ArticleBuilder:
             value = "; ".join(self._cell_texts(row, "td"))
             text = f"{label}: {value}" if label and value else label or value
             if text:
-                self.infobox_blocks.append(Block("field", text))
+                self.infobox_blocks.append(_block("field", text))
 
     def _cell_texts(self, row: HtmlElement, tag: str) -> list[str]:
         texts = [self.renderer.render(cell, line_break="; ") for cell in _row_cells(row, tag)]
@@ -233,7 +235,7 @@ class _ArticleBuilder:
 
         header_rows, body_rows = self._table_grid(table)
         width = max((len(row) for row in header_rows + body_rows), default=0)
-        header = _markdown_header(header_rows, width)
+        header, _ = split_marks(_markdown_header(header_rows, width))
         for row in body_rows:
             if any(row):
                 self._add("table_row", _markdown_row(row, width), header)
@@ -289,6 +291,11 @@ class _ArticleBuilder:
                 expanded.append(column_text)
         take_carried()
         return expanded
+
+
+def _block(kind: BlockKind, marked_text: str, table_header: str = "") -> Block:
+    text, verbatim = split_marks(marked_text)
+    return Block(kind, text, table_header, verbatim)
 
 
 def _is_block(element: HtmlElement) -> bool:
@@ -409,7 +416,7 @@ def _parse_notes(document: HtmlElement, path: str) -> dict[str, str]:
     for item in document.iter("li"):
         note_id = item.get("id") or ""
         if note_id.startswith("cite_note"):
-            texts[note_id] = renderer.render(item)
+            texts[note_id] = renderer.render_plain(item)
 
     notes: dict[str, str] = {}
     for mark in document.iter("sup"):

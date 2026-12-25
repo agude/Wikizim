@@ -42,6 +42,9 @@ CELL_TAGS = frozenset({"td", "th"})
 # meaningful, so only one that ends a word is removed.
 WRAPPING_CONTROLS = re.compile(r"\u2060|\u200d(?=[\s\[;,.)]|$)")
 CITATION = re.compile(r"\[\^([^\]]+)\]")
+# Unicode reserves these two for use inside a program, so no article has them.
+# They surround text that must stay as it is until split_marks removes them.
+VERBATIM_START, VERBATIM_END = "\ufdd0", "\ufdd1"
 STYLE_WRAPPER = re.compile(r"\{\\(?:displaystyle|textstyle)\s*(.*)\}")
 
 
@@ -66,11 +69,15 @@ class InlineRenderer:
         in_table: bool = False,
         skip: Callable[[HtmlElement], bool] | None = None,
     ) -> str:
-        """Return the text of an element, joining its lines with line_break."""
+        """Return the marked text of an element, joining its lines with line_break."""
         pieces: list[str] = []
         self._append_children(element, pieces, in_table, skip)
         text = join_lines("".join(pieces), line_break)
         return text.replace("|", "\\|") if in_table else text
+
+    def render_plain(self, element: HtmlElement) -> str:
+        """Return the text of an element without marks around verbatim parts."""
+        return split_marks(self.render(element))[0]
 
     def append(
         self,
@@ -83,7 +90,7 @@ class InlineRenderer:
         if is_reference(element):
             self._append_reference(element, pieces)
         elif is_math(element):
-            pieces.append(_render_math(element, in_table))
+            pieces.append(mark_verbatim(_render_math(element, in_table)))
         elif not is_skipped(element) and not (skip and skip(element)):
             self._append_visible(element, pieces, in_table, skip)
 
@@ -144,7 +151,7 @@ class InlineRenderer:
             return content
         # Angle brackets keep parentheses in a path from ending the link.
         destination = f"<{target}>" if re.search(r"[()\s]", target) else target
-        return f"[{content.strip()}]({destination})"
+        return f"[{content.strip()}{mark_verbatim(f']({destination})')}"
 
 
 def class_names(element: HtmlElement) -> set[str]:
@@ -185,13 +192,34 @@ def cited_labels(text: str) -> list[str]:
     return CITATION.findall(text)
 
 
+def mark_verbatim(text: str) -> str:
+    return f"{VERBATIM_START}{_without_marks(text)}{VERBATIM_END}" if text else ""
+
+
+def split_marks(marked: str) -> tuple[str, tuple[tuple[int, int], ...]]:
+    """Return a text without its marks, and the spans that they surrounded."""
+    spans: list[tuple[int, int]] = []
+    text = ""
+    for part in marked.split(VERBATIM_END):
+        plain, mark, verbatim = part.partition(VERBATIM_START)
+        text += plain
+        if mark:
+            spans.append((len(text), len(text) + len(verbatim)))
+            text += verbatim
+    return text, tuple(spans)
+
+
+def _without_marks(text: str) -> str:
+    return text.replace(VERBATIM_START, "").replace(VERBATIM_END, "")
+
+
 def is_math(element: HtmlElement) -> bool:
     return element.tag == "math" or "mwe-math-element" in class_names(element)
 
 
 def flatten_source_text(text: str | None) -> str:
     """Turn source newlines into spaces, so that a newline always means a break."""
-    return re.sub(r"\s", " ", text) if text else ""
+    return re.sub(r"\s", " ", _without_marks(text)) if text else ""
 
 
 def join_lines(text: str, line_break: str) -> str:

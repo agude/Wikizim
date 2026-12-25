@@ -82,6 +82,37 @@ def test_formula_becomes_tex(math: str, expected: str) -> None:
     assert text_of(f"<p>{math}</p>") == expected
 
 
+def test_blocks_know_which_parts_are_verbatim() -> None:
+    body = (
+        '<ul><li>Pay $5 (<math alttext="x"></math>)2 to <a href="Bank_(river)">a '
+        '<math alttext="y"></math> bank</a></li></ul><pre>$z$</pre>'
+    )
+    item, code = parse(body, include_links=True).sections[0].blocks
+    assert [item.text[start:end] for start, end in item.verbatim] == [
+        "$x$",
+        "$y$",
+        "](<Folder/Bank_(river)>)",
+    ]
+    assert [code.text[start:end] for start, end in code.verbatim] == [code.text]
+
+
+def test_internal_marks_never_reach_the_text() -> None:
+    math = '<math alttext="x"></math>'
+    body = (
+        f'<table class="infobox"><tr><th>{math}</th><td>1</td></tr></table><p>a\ufdd0b\ufdd1</p>'
+        f'<h2>{math}</h2><p>x<sup class="reference"><a href="#cite_note-1">[1]</a></sup></p>'
+        f'<table class="wikitable"><caption>{math}</caption><tr><th>{math}</th></tr>'
+        f"<tr><td>{math}</td></tr></table><pre>\ufdd0c</pre>"
+        f'<ol class="references"><li id="cite_note-1">{math}</li></ol>'
+    )
+    parsed = parse(body, include_refs=True)
+    assert parsed.sections[1].title == "$x$"
+    assert parsed.notes == {"1": "$x$"}
+    # repr writes these as escapes, because they are not characters.
+    assert "\\ufdd" not in repr(parsed)
+    assert "ab" in text_of(body)
+
+
 @pytest.mark.parametrize("math", ["<math></math>", '<math alttext="{\\displaystyle }"></math>'])
 def test_empty_formula_is_left_out(math: str) -> None:
     assert text_of(f"<p>before {math} after</p>") == "before after"

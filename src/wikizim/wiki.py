@@ -39,9 +39,6 @@ AUTO_TITLE_HITS = 3
 
 # Finds the spans of a paragraph that match a query.
 SpanFinder = Callable[[str], list[tuple[int, int]]]
-# Bold marks inside a code block or a formula would change it. As in Pandoc, a
-# dollar sign beside a space or before a digit is a price, not a delimiter.
-VERBATIM = re.compile(r"```.*?```|\$\$?(?!\s)[^$]+(?<!\s)\$\$?(?!\d)", re.S)
 
 
 class ZimWiki:
@@ -343,7 +340,7 @@ def _best_snippet(parsed: Article, query: str) -> tuple[Section, str]:
     An infobox field is chosen only if no paragraph is as good.
     """
     words = [_word_pattern(word) for word in _query_words(query)]
-    best_section, best_text, best_score = parsed.sections[0], "", -1
+    best_section, best_block, best_score = parsed.sections[0], Block("paragraph", ""), -1
     for section in [*parsed.sections, parsed.infobox]:
         for block in section.blocks:
             if block.kind in ("heading", "hatnote", "code"):
@@ -351,17 +348,19 @@ def _best_snippet(parsed: Article, query: str) -> tuple[Section, str]:
             folded = _fold(block.text)
             score = sum(word.search(folded) is not None for word in words)
             if score > best_score:
-                best_section, best_text, best_score = section, block.text, score
-    return best_section, _excerpt(best_text, words)
+                best_section, best_block, best_score = section, block, score
+    return best_section, _excerpt(best_block, words)
 
 
-def _excerpt(text: str, words: list[re.Pattern[str]]) -> str:
+def _excerpt(block: Block, words: list[re.Pattern[str]]) -> str:
     """Cut a text to the snippet length, around its first match.
 
     Cut between words, unless that would leave the match out.
     """
+    text = block.text
     spans = _word_spans(text, words)
-    match_start, match_end = spans[0] if spans else (0, 0)
+    markable = _outside_verbatim(spans, block)
+    match_start, match_end = next(iter(markable or spans), (0, 0))
     start = 0
     if match_start > SNIPPET_CHARS // 2:
         latest_start = match_start - SNIPPET_CHARS // 4
@@ -371,8 +370,10 @@ def _excerpt(text: str, words: list[re.Pattern[str]]) -> str:
     if end - start > SNIPPET_CHARS:
         space = text.rfind(" ", max(start, match_end), start + SNIPPET_CHARS)
         end = start + SNIPPET_CHARS if space == -1 else space
-    excerpt = text[start:end]
-    highlighted = _highlight(excerpt, _word_spans(excerpt, words))
+    shown = [
+        (first - start, last - start) for first, last in markable if start <= first and last <= end
+    ]
+    highlighted = _highlight(text[start:end], shown)
     return f"{'…' if start else ''}{highlighted}{'…' if end < len(text) else ''}"
 
 
@@ -384,7 +385,7 @@ def _find_blocks(section: Section, find_spans: SpanFinder) -> dict[int, list[tup
         spans = find_spans(block.text)
         column_names = block.table_header.partition("\n")[0]
         if spans or (starts_table(previous, block) and find_spans(column_names)):
-            found[index] = spans
+            found[index] = _outside_verbatim(spans, block)
         previous = block
     return found
 
@@ -472,13 +473,19 @@ def _merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
     return merged
 
 
+def _outside_verbatim(spans: list[tuple[int, int]], block: Block) -> list[tuple[int, int]]:
+    """Return the spans that can have bold marks without breaking a formula."""
+    return [
+        (start, end)
+        for start, end in spans
+        if not any(start < stop and end > begin for begin, stop in block.verbatim)
+    ]
+
+
 def _highlight(text: str, spans: list[tuple[int, int]]) -> str:
-    verbatim = [match.span() for match in VERBATIM.finditer(text)] if spans else []
     pieces: list[str] = []
     position = 0
     for start, end in spans:
-        if any(start < stop and end > begin for begin, stop in verbatim):
-            continue
         pieces += [text[position:start], "**", text[start:end], "**"]
         position = end
     return "".join([*pieces, text[position:]])

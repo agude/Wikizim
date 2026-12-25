@@ -76,6 +76,8 @@ class Block:
     text: str
     # Markdown header of the table that a table_row belongs to.
     table_header: str = ""
+    # The spans of formulas, code, and link targets. Marks would break them.
+    verbatim: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass

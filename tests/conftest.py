@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from libzim.writer import Creator, Hint, Item, StringProvider
 
-from wikizim.wiki import ZimWiki
+from wikizim.wiki import SNIPPET_CHARS, ZimWiki
 
 SNAPSHOT_DATE = "2026-01-15"
 
@@ -114,6 +114,23 @@ MINING = article(
     f"<p>{'pit/' * 100}garnet{'/pit' * 100}</p>"
 )
 
+# Dollar signs that a pattern cannot tell apart, and a fence inside a code block.
+PRICES = article(
+    '<p>It cost $5,000 for the yield (<math alttext="yield=1"></math>),'
+    ' <math alttext="\\$x + yield"></math>2 or $6.</p>'
+    '<table class="wikitable"><tr><th>Yield</th></tr>'
+    '<tr><td>yield <math alttext="|yield|"></math></td></tr></table>'
+    "<pre>yield ``` yield</pre>"
+)
+
+# The snippet for "gypsum" begins inside the formula, and the one for "opal"
+# begins in the middle of a word, exactly before the letters "opal".
+SNIPPET_LEAD = SNIPPET_CHARS // 4
+CUTS = article(
+    f'<p>It is <math alttext="{"a + " * 60}\\text{{gypsum}}"></math> of gypsum in all.</p>'
+    f"<p>{'n' * 200}opal{'n' * (SNIPPET_LEAD - len('opal/'))}/opal is blue.</p>"
+)
+
 NOTATION = article(
     '<p>The ratio <math alttext="ratio=a/b"></math> costs $5 per ratio or $6.</p>'
     "<pre>ratio = a / b</pre>"
@@ -135,6 +152,8 @@ PAGES = [
     Page("-ite", "-ite", SUFFIX),
     Page("Notation", "Notation", NOTATION),
     Page("Mining", "Mining", MINING),
+    Page("Prices", "Prices", PRICES),
+    Page("Cuts", "Cuts", CUTS),
     Page(
         "Basalt",
         "Basalt",

@@ -411,6 +411,28 @@ def test_find_does_not_change_code_or_formulas(wiki: ZimWiki) -> None:
     ]
 
 
+def test_find_tells_formulas_from_prices(wiki: ZimWiki) -> None:
+    result = wiki.find("Prices", "yield", context=0)
+    assert [paragraph.text for passage in result.passages for paragraph in passage.paragraphs] == [
+        "It cost $5,000 for the **yield** ($yield=1$), $\\$x + yield$2 or $6.",
+        "| **yield** $\\vert yield\\vert $ |",
+        "```\nyield ``` yield\n```",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [("gypsum", "+ \\text{gypsum}$ of **gypsum** in all."), ("opal", "n/**opal** is blue.")],
+)
+def test_snippet_marks_only_whole_words_outside_formulas(
+    wiki: ZimWiki, word: str, expected: str
+) -> None:
+    (hit,) = wiki.search(word, mode="fulltext").hits
+    assert hit.snippet.startswith("…")
+    assert hit.snippet.endswith(expected)
+    assert hit.snippet.count("**") == 2
+
+
 @pytest.mark.parametrize("query", ["", "  "])
 def test_empty_query_is_an_error(wiki: ZimWiki, query: str) -> None:
     with pytest.raises(UsageError):
