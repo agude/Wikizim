@@ -134,6 +134,25 @@ def test_snippet_names_its_section_and_marks_the_query(wiki: ZimWiki) -> None:
     assert len(hit.snippet.replace("**", "")) <= SNIPPET_CHARS + len("……")
 
 
+@pytest.mark.parametrize("word", ["topaz", "garnet"])
+def test_snippet_shows_a_match_deep_in_a_paragraph(wiki: ZimWiki, word: str) -> None:
+    (hit,) = wiki.search(word, mode="fulltext").hits
+    assert f"**{word}**" in hit.snippet.lower()
+    assert hit.snippet.startswith("…")
+    assert hit.snippet.endswith("…")
+    assert len(hit.snippet.replace("**", "")) <= SNIPPET_CHARS + len("……")
+
+
+def test_snippet_marks_words_and_not_parts_of_them(wiki: ZimWiki) -> None:
+    (hit,) = wiki.search("ion", mode="fulltext").hits
+    assert hit.snippet == "A question of zirconia is not one of **ion**s."
+
+
+def test_snippet_comes_from_the_infobox_when_only_it_matches(wiki: ZimWiki) -> None:
+    (hit,) = wiki.search("beryl yield", mode="fulltext").hits
+    assert (hit.snippet_section_id, hit.snippet) == ("infobox", "**Beryl** **yield**: 9 kg")
+
+
 def test_search_reports_the_redirect_that_matched(wiki: ZimWiki) -> None:
     hits = {hit.path: hit for hit in wiki.search("granitic rock", mode="title").hits}
     assert hits["Granite"].via_redirect == "Granitic rock"

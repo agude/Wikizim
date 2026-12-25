@@ -334,30 +334,39 @@ def _find_section(parsed: Article, name: str) -> Section:
 
 
 def _best_snippet(parsed: Article, query: str) -> tuple[Section, str]:
-    """Pick the earliest paragraph that contains the most query words."""
-    words = _query_words(query)
+    """Pick the earliest paragraph that contains the most query words.
+
+    An infobox field is chosen only if no paragraph is as good.
+    """
+    words = [_word_pattern(word) for word in _query_words(query)]
     best_section, best_text, best_score = parsed.sections[0], "", -1
-    for section in parsed.sections:
+    for section in [*parsed.sections, parsed.infobox]:
         for block in section.blocks:
             if block.kind in ("heading", "hatnote", "code"):
                 continue
             folded = _fold(block.text)
-            score = sum(word in folded for word in words)
+            score = sum(word.search(folded) is not None for word in words)
             if score > best_score:
                 best_section, best_text, best_score = section, block.text, score
     return best_section, _excerpt(best_text, words)
 
 
-def _excerpt(text: str, words: list[str]) -> str:
+def _excerpt(text: str, words: list[re.Pattern[str]]) -> str:
+    """Cut a text to the snippet length, around its first match.
+
+    Cut between words, unless that would leave the match out.
+    """
     spans = _word_spans(text, words)
-    first_match = spans[0][0] if spans else 0
+    match_start, match_end = spans[0] if spans else (0, 0)
     start = 0
-    if first_match > SNIPPET_CHARS // 2:
-        start = text.rfind(" ", 0, first_match - SNIPPET_CHARS // 4) + 1
+    if match_start > SNIPPET_CHARS // 2:
+        latest_start = match_start - SNIPPET_CHARS // 4
+        space = text.rfind(" ", match_start - SNIPPET_CHARS // 2, latest_start)
+        start = latest_start if space == -1 else space + 1
     end = len(text)
     if end - start > SNIPPET_CHARS:
-        last_space = text.rfind(" ", start, start + SNIPPET_CHARS)
-        end = last_space if last_space > start else start + SNIPPET_CHARS
+        space = text.rfind(" ", max(start, match_end), start + SNIPPET_CHARS)
+        end = start + SNIPPET_CHARS if space == -1 else space
     excerpt = text[start:end]
     highlighted = _highlight(excerpt, _word_spans(excerpt, words))
     return f"{'…' if start else ''}{highlighted}{'…' if end < len(text) else ''}"
@@ -436,11 +445,17 @@ def _all_words_finder(query: str, case_sensitive: bool) -> SpanFinder:
     return find_spans
 
 
-def _word_spans(text: str, words: list[str]) -> list[tuple[int, int]]:
+def _word_pattern(word: str) -> re.Pattern[str]:
+    """Match the beginning of a word in folded text.
+
+    The index finds "ions" for "ion", but it does not find "question".
+    """
+    return re.compile(rf"(?<![a-z0-9]){re.escape(word)}")
+
+
+def _word_spans(text: str, words: list[re.Pattern[str]]) -> list[tuple[int, int]]:
     folded = _fold(text)
-    return _merge_spans(
-        match.span() for word in words for match in re.finditer(re.escape(word), folded)
-    )
+    return _merge_spans(match.span() for word in words for match in word.finditer(folded))
 
 
 def _merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:

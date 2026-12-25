@@ -106,6 +106,13 @@ SUFFIX = article(
     '<h2 id="-ite_in_use">-ite in use</h2><p>Granite and andesite both have it.</p>'
 )
 
+MINING = article(
+    '<table class="infobox"><tr><th>Beryl yield</th><td>9 kg</td></tr></table>'
+    "<p>A question of zirconia is not one of ions.</p>"
+    f"<p>{'Ore is dug from pits. ' * 20}Topaz is rare. {'Ore is sold by weight. ' * 20}</p>"
+    f"<p>{'pit/' * 100}garnet{'/pit' * 100}</p>"
+)
+
 NOTATION = article(
     '<p>The ratio <math alttext="ratio=a/b"></math> costs $5 per ratio or $6.</p>'
     "<pre>ratio = a / b</pre>"
@@ -126,6 +133,7 @@ PAGES = [
     Page("Slate", "Slate", SLATE),
     Page("-ite", "-ite", SUFFIX),
     Page("Notation", "Notation", NOTATION),
+    Page("Mining", "Mining", MINING),
     Page(
         "Basalt",
         "Basalt",
