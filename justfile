@@ -151,10 +151,12 @@ release bump:
 install-tool:
     #!/usr/bin/env bash
     set -euo pipefail
-    source_dir="$PWD/skills/wikipedia"
+    source_dir="$(pwd -P)/skills/wikipedia"
     for skills_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
         link="$skills_dir/wikipedia"
-        if [[ -e "$link" || -L "$link" ]] && [[ "$(readlink "$link" || true)" != "$source_dir" ]]; then
+        # -ef compares the directories themselves, because several paths can
+        # lead to this project.
+        if [[ -e "$link" || -L "$link" ]] && ! [[ "$link" -ef "$source_dir" ]]; then
             echo "install-tool: $link already exists and is not this skill" >&2
             exit 1
         fi
