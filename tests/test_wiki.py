@@ -293,8 +293,8 @@ def test_offset_between_blocks_reads_the_next_block(wiki: ZimWiki, article: str)
     breaks = [match.span() for match in re.finditer(r"\n+(?!\|? ?---)", text)]
     assert breaks
     for start, end in breaks:
-        expected = wiki.read(article, offset=end).text
-        assert wiki.read(article, offset=start).text == expected
+        assert wiki.read(article, offset=start) == wiki.read(article, offset=end)
+        assert wiki.read(article, offset=start).offset == end
 
 
 def test_offset_past_the_end_is_an_error(wiki: ZimWiki) -> None:

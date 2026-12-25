@@ -190,7 +190,7 @@ class ZimWiki:
             article=self._header(entry, parsed),
             section_ids=[section.id for section in chosen],
             text=page.text,
-            offset=offset,
+            offset=page.offset,
             total_chars=page.total_chars,
             truncated=page.end < page.total_chars,
             next_offset=page.end if page.end < page.total_chars else None,
@@ -276,6 +276,7 @@ class _Page:
         # An offset between two blocks means the start of the second.
         while full_text.startswith("\n", offset):
             offset += 1
+        self.offset = offset
         self.end = _page_end(full_text, starts, offset, max_chars)
         self.text = full_text[offset : self.end].strip("\n")
         header = _resumed_table_header(blocks, starts, offset)
