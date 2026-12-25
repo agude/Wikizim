@@ -147,6 +147,25 @@ release bump:
     git tag --annotate "$tag" --message "Release $tag"
     echo "release: committed and tagged $tag. Push with: git push origin HEAD $tag"
 
+# Install the wiki command, and link its skill for Claude Code and Codex.
+install-tool:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source_dir="$PWD/skills/wikipedia"
+    for skills_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
+        link="$skills_dir/wikipedia"
+        if [[ -e "$link" || -L "$link" ]] && [[ "$(readlink "$link" || true)" != "$source_dir" ]]; then
+            echo "install-tool: $link already exists and is not this skill" >&2
+            exit 1
+        fi
+    done
+    uv tool install --force --editable .
+    for skills_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
+        mkdir -p "$skills_dir"
+        ln -sfn "$source_dir" "$skills_dir/wikipedia"
+        echo "install-tool: linked $skills_dir/wikipedia"
+    done
+
 # Remove build output, tool caches, and the virtual environment.
 clean:
     rm -rf .coverage .mypy_cache .pytest_cache .ruff_cache .venv build dist htmlcov

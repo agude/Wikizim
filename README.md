@@ -4,13 +4,15 @@ Search and read an offline copy of Wikipedia from the command line or Python.
 `wiki` reads a [Kiwix](https://library.kiwix.org/) ZIM archive directly, and
 prints compact Markdown that suits a coding agent's context window.
 
-## Archive
+## Install
 
 1. Download an English Wikipedia archive from
    [download.kiwix.org](https://download.kiwix.org/zim/wikipedia/). The
    `wikipedia_en_all_nopic` archives have every article and no images.
 2. Put it in `~/.local/share/wikizim/`, or in `$XDG_DATA_HOME/wikizim/` if you
    set that variable.
+3. Run `just install-tool`. It installs the `wiki` command and links the
+   [`wikipedia` skill](skills/wikipedia/SKILL.md) for Claude Code and Codex.
 
 `wiki` uses the first archive that it finds in this order:
 

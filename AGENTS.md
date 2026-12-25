@@ -13,6 +13,7 @@ package with a `src/` layout, and supports Python 3.11 and newer.
 | `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
 | `src/wikizim/wiki.py` | `ZimWiki`: the library interface. |
 | `src/wikizim/render.py`, `cli.py` | The `wiki` command. |
+| `skills/wikipedia/` | The agent skill. Update it when the command changes. |
 
 Facts about Kiwix archives that the code depends on:
 
@@ -39,6 +40,7 @@ CI pass.
 | `just test-archive <path>` | Tests against a real archive. Run it after changing the parser. |
 | `just check` | Runs lint, type-check, and test. Run it before every commit. |
 | `just build package-check` | Builds the package, installs the wheel in a clean environment, and smoke-tests it. |
+| `just install-tool` | Installs the `wiki` command and links the skill into the home directory. |
 | `just lock` | Updates `uv.lock` after a dependency change. |
 | `just release <bump>` | Bumps the version, commits, and tags. Does not push. |
 
