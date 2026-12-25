@@ -4,8 +4,19 @@ Guidance for coding agents that work in this repository.
 
 ## Project
 
-wikizim is a Python package with the import name `wikizim`
-and a `src/` layout. It supports Python 3.11 and newer.
+wikizim searches and reads a Kiwix ZIM copy of Wikipedia. It is a Python
+package with a `src/` layout, and supports Python 3.11 and newer.
+
+| Path | Role |
+| --- | --- |
+| `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
+
+Facts about Kiwix archives that the code depends on:
+
+- Kiwix removes the disambiguation box, so the lead's wording identifies a
+  disambiguation page.
+- The TeX in a formula's `annotation` element is sometimes cut short. The
+  `alttext` attribute is complete.
 
 ## Commands
 
@@ -26,6 +37,8 @@ CI pass.
 
 ## Rules
 
+- Do not commit text copied from Wikipedia. It is CC BY-SA, and this
+  repository is CC0. Write synthetic fixtures that imitate the markup.
 - Use uv for every Python operation. Add dependencies with `uv add` or
   `uv add --dev`, and commit `uv.lock`.
 - `exclude-newer = "7 days"` in `pyproject.toml` hides releases younger than

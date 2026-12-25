@@ -1,4 +1,4 @@
-"""wikizim."""
+"""Search and read an offline Kiwix copy of Wikipedia."""
 
 from importlib.metadata import version
 

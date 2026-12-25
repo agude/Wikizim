@@ -1,7 +1,7 @@
 [project]
 name = "wikizim"
 version = "0.1.0"
-description = "A short description of wikizim."
+description = "Search and read an offline Kiwix copy of Wikipedia."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "CC0-1.0"
@@ -17,7 +17,9 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
     "Typing :: Typed",
 ]
-dependencies = []
+dependencies = [
+    "lxml>=6.2.1",
+]
 
 [project.scripts]
 wiki = "wikizim.cli:main"
@@ -29,6 +31,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "actionlint-py>=1.7.12",
+    "lxml-stubs>=0.5.1",
     "mypy>=2.4",
     "pre-commit>=4.6",
     "pytest>=9.1",
@@ -71,6 +74,10 @@ select = [
 ignore = [
     "E501", # line too long (handled by the formatter)
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Fixtures use the typography of Wikipedia articles.
+"tests/*" = ["RUF001"]
 
 [tool.mypy]
 python_version = "3.11"
