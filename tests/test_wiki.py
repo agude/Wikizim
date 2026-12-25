@@ -411,6 +411,24 @@ def test_find_does_not_change_code_or_formulas(wiki: ZimWiki) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("query", "texts"),
+    [
+        ("band", ["- [Basalt (**band**)](<Granite_(band)>)"]),
+        # The text continues after a link, although its path comes between.
+        ("(rock), a dark", ["- [Basalt (rock)](Magma), a dark rock"]),
+        ("magma", []),
+    ],
+)
+def test_find_shows_the_links_of_a_disambiguation_page(
+    wiki: ZimWiki, query: str, texts: list[str]
+) -> None:
+    result = wiki.find("Basalt", query, context=0)
+    assert [paragraph.text for passage in result.passages for paragraph in passage.paragraphs] == (
+        texts
+    )
+
+
 def test_find_tells_formulas_from_prices(wiki: ZimWiki) -> None:
     result = wiki.find("Prices", "yield", context=0)
     assert [paragraph.text for passage in result.passages for paragraph in passage.paragraphs] == [

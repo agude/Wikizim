@@ -119,7 +119,9 @@ class ZimWiki:
     ) -> FindResult:
         """Find paragraphs in one article, with neighboring paragraphs.
 
-        A match in the header of a table counts as one in its first row.
+        A match in the header of a table counts as one in its first row. The
+        passages of a disambiguation page have links, but only the text that a
+        reader sees is searched.
 
         A phrase that occurs nowhere falls back to paragraphs that contain
         all of its words. Matching ignores accents unless it is case-sensitive.
@@ -140,13 +142,15 @@ class ZimWiki:
             matched_by = "all_words"
             find_spans = _all_words_finder(query, case_sensitive)
             matches = [_find_blocks(section, find_spans) for section in sections]
-        total = sum(len(spans) for spans in matches)
+        total = sum(len(matched) for matched in matches)
 
+        # Links change the text of a block, but not which blocks there are.
+        linked = self._with_needed_links(entry, parsed, TextOptions())
         passages: list[Passage] = []
         remaining = limit
-        for section, spans in zip(sections, matches, strict=True):
-            shown = dict(islice(spans.items(), remaining))
-            passages += _section_passages(section, shown, context)
+        for section, matched in zip([linked.infobox, *linked.sections], matches, strict=True):
+            shown = matched[:remaining]
+            passages += _section_passages(section, shown, find_spans, context)
             remaining -= len(shown)
         return FindResult(
             article=self._header(entry, parsed),
@@ -212,11 +216,16 @@ class ZimWiki:
         return entry, self._parse(entry, options)
 
     def _load_to_read(self, name: str, options: TextOptions) -> tuple[ResolvedEntry, Article]:
-        """Load an article, with links if it is a disambiguation page."""
         entry, parsed = self._load(name, options)
+        return entry, self._with_needed_links(entry, parsed, options)
+
+    def _with_needed_links(
+        self, entry: ResolvedEntry, parsed: Article, options: TextOptions
+    ) -> Article:
+        """Add links to a disambiguation page, because they are its content."""
         if parsed.is_disambiguation and not options.include_links:
-            parsed = self._parse(entry, replace(options, include_links=True))
-        return entry, parsed
+            return self._parse(entry, replace(options, include_links=True))
+        return parsed
 
     def _parse(self, entry: ResolvedEntry, options: TextOptions) -> Article:
         return parse_article(
@@ -378,21 +387,20 @@ def _excerpt(block: Block, words: list[re.Pattern[str]]) -> str:
     return f"{'…' if start else ''}{highlighted}{'…' if end < len(text) else ''}"
 
 
-def _find_blocks(section: Section, find_spans: SpanFinder) -> dict[int, list[tuple[int, int]]]:
-    """Map the index of each block that matches to the spans to highlight."""
-    found: dict[int, list[tuple[int, int]]] = {}
+def _find_blocks(section: Section, find_spans: SpanFinder) -> list[int]:
+    """Return the indexes of the blocks that match."""
+    found: list[int] = []
     previous: Block | None = None
     for index, block in enumerate(_body_blocks(section)):
-        spans = find_spans(block.text)
         column_names = block.table_header.partition("\n")[0]
-        if spans or (starts_table(previous, block) and find_spans(column_names)):
-            found[index] = _outside_verbatim(spans, block)
+        if find_spans(block.text) or (starts_table(previous, block) and find_spans(column_names)):
+            found.append(index)
         previous = block
     return found
 
 
 def _section_passages(
-    section: Section, matches: dict[int, list[tuple[int, int]]], context: int
+    section: Section, matches: list[int], find_spans: SpanFinder, context: int
 ) -> list[Passage]:
     """Return the matches with their context, joining those that overlap."""
     blocks = _body_blocks(section)
@@ -404,21 +412,16 @@ def _section_passages(
         else:
             windows.append((start, end))
 
-    return [
-        Passage(
-            section.id,
-            section.title,
-            [
-                PassageParagraph(
-                    index=index,
-                    kind=blocks[index].kind,
-                    text=_highlight(blocks[index].text, matches.get(index, [])),
-                    is_match=index in matches,
-                    table_header=blocks[index].table_header,
-                )
-                for index in range(start, end)
-            ],
+    def paragraph(index: int) -> PassageParagraph:
+        block = blocks[index]
+        is_match = index in matches
+        spans = _outside_verbatim(find_spans(block.text), block) if is_match else []
+        return PassageParagraph(
+            index, block.kind, _highlight(block.text, spans), is_match, block.table_header
         )
+
+    return [
+        Passage(section.id, section.title, [paragraph(index) for index in range(start, end)])
         for start, end in windows
     ]
 
