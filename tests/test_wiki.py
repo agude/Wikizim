@@ -170,8 +170,9 @@ def test_outline_separates_hatnotes_from_the_lead(wiki: ZimWiki) -> None:
     assert wiki.outline("Granite", include_lead=False).lead is None
 
 
-def test_infobox_is_read_as_fields(wiki: ZimWiki) -> None:
-    result = wiki.read("Granite", sections=["infobox"])
+@pytest.mark.parametrize("name", ["infobox", "[infobox]"])
+def test_infobox_is_read_as_fields(wiki: ZimWiki, name: str) -> None:
+    result = wiki.read("Granite", sections=[name])
     assert result.text.split("\n") == [
         "Granite",
         "Density: 2.7×10^3 kg/m^3",
@@ -184,7 +185,7 @@ def test_part_without_text_reads_as_empty(wiki: ZimWiki) -> None:
     assert (result.text, result.total_chars, result.next_offset) == ("", 0, None)
 
 
-@pytest.mark.parametrize("name", ["1", "formation", "FORM"])
+@pytest.mark.parametrize("name", ["1", "[1]", "formation", "FORM"])
 def test_section_is_found_by_id_heading_or_part_of_it(wiki: ZimWiki, name: str) -> None:
     assert wiki.read("Granite", sections=[name]).section_ids == ["1", "1.1"]
 
@@ -201,7 +202,7 @@ def test_repeated_sections_are_read_once(wiki: ZimWiki) -> None:
 
 @pytest.mark.parametrize(
     ("name", "candidates"),
-    [("ing", ["1.1"]), ("o", ["1", "1.1"]), ("nothing", ["0", "1", "1.1", "2"])],
+    [("ing", ["1.1"]), ("o", ["1", "1.1"]), ("nothing", ["infobox", "0", "1", "1.1", "2"])],
 )
 def test_section_name_must_match_one_section(
     wiki: ZimWiki, name: str, candidates: list[str]
@@ -254,6 +255,12 @@ def test_references_are_optional_and_bring_their_notes(wiki: ZimWiki) -> None:
     assert "coarse rock[^1] that" in cited.text
     assert cited.notes == {"1": "Stone, A. (1999)."}
     assert wiki.read("Granite", sections=["Uses"], include_refs=True).notes == {}
+
+
+def test_article_without_an_infobox_does_not_offer_one(wiki: ZimWiki) -> None:
+    with pytest.raises(NotFoundError) as caught:
+        wiki.read("Magma", sections=["infobox"])
+    assert [candidate.id for candidate in caught.value.candidates] == ["0"]
 
 
 def test_infobox_citations_bring_their_notes(wiki: ZimWiki) -> None:

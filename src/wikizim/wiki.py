@@ -307,10 +307,11 @@ def _choose_sections(
 def _find_section(parsed: Article, name: str) -> Section:
     """Match an ID, then a whole heading, then part of one heading."""
     wanted = _fold(name.strip())
-    if wanted == INFOBOX_ID and parsed.infobox.blocks:
-        return parsed.infobox
-    for section in parsed.sections:
-        if section.id == wanted:
+    # The command prints an ID in brackets, so accept it that way.
+    wanted_id = wanted.removeprefix("[").removesuffix("]")
+    infobox = [parsed.infobox] if parsed.infobox.blocks else []
+    for section in [*infobox, *parsed.sections]:
+        if section.id == wanted_id:
             return section
 
     exact = [section for section in parsed.sections if _fold(section.title) == wanted]
@@ -322,7 +323,10 @@ def _find_section(parsed: Article, name: str) -> Section:
     problem = "matches several sections" if matches else "matches no section"
     raise NotFoundError(
         f"{name!r} {problem} of {parsed.title!r}.",
-        [Candidate(section.id, section.title) for section in matches or parsed.sections],
+        [
+            Candidate(section.id, section.title)
+            for section in matches or [*infobox, *parsed.sections]
+        ],
     )
 
 
