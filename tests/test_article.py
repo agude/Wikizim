@@ -165,9 +165,22 @@ def test_nested_and_numbered_lists_keep_their_structure() -> None:
     assert text_of(body) == "- a\n  1. b\n  2. c\n- d"
 
 
-def test_quotes_code_and_definitions_are_kept() -> None:
-    body = "<blockquote><p>Q</p></blockquote><pre>x  =\n 1</pre><dl><dt>T</dt><dd>D</dd></dl>"
-    assert text_of(body) == "> Q\n\n```\nx  =\n 1\n```\n\nT D"
+def test_quotes_and_code_are_kept() -> None:
+    body = "<blockquote><p>Q</p></blockquote><pre>x  =\n 1</pre>"
+    assert text_of(body) == "> Q\n\n```\nx  =\n 1\n```"
+
+
+def test_each_definition_stays_with_its_term() -> None:
+    body = (
+        "<dl><dt>Alpha</dt><dd>First</dd><dd>Second<ul><li>x</li></ul></dd>"
+        "<dt>Beta</dt><dd><p>Third</p></dd></dl>"
+    )
+    assert text_of(body) == "Alpha\n: First\n: Second\n\n- x\n\nBeta\n: Third"
+
+
+def test_indented_lines_are_separate_paragraphs() -> None:
+    body = '<p>So:</p><dl><dd><math alttext="a"></math></dd><dd>or <i>b</i></dd></dl>'
+    assert text_of(body) == "So:\n\n$a$\n\nor b"
 
 
 @pytest.mark.parametrize(

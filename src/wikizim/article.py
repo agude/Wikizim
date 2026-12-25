@@ -28,13 +28,14 @@ INFOBOX_ID = "infobox"
 
 HEADING_TAGS = frozenset({"h2", "h3", "h4", "h5", "h6"})
 LIST_TAGS = frozenset({"ul", "ol"})
-BLOCK_TAGS = HEADING_TAGS | LIST_TAGS | {"p", "dl", "table", "blockquote", "pre"}
+BLOCK_TAGS = HEADING_TAGS | LIST_TAGS | {"p", "dl", "dt", "dd", "table", "blockquote", "pre"}
 CONTAINER_TAGS = frozenset(
     {"section", "div", "details", "summary", "center", "article", "main", "header"}
 )
 HATNOTE_CLASSES = frozenset({"hatnote", "dablink", "rellink"})
 # Blocks of these kinds follow each other without a blank line.
-TIGHT_KINDS = frozenset({"list_item", "table_row", "field"})
+TIGHT_KINDS = frozenset({"list_item", "definition", "table_row", "field"})
+TEXT_MARKERS: dict[BlockKind, str] = {"quote": "> ", "definition": ": "}
 # Real tables stay far below this. It bounds the work for a corrupt attribute.
 MAX_SPAN = 200
 
@@ -161,6 +162,10 @@ class _ArticleBuilder:
             self._add_table(element)
         elif tag == "pre":
             self._add_code(element)
+        elif tag == "dt":
+            self._add("definition", self.renderer.render(element))
+        elif tag == "dd" and _has_term(element):
+            self.walk(element, "definition")
         else:
             self.walk(element, "quote" if tag == "blockquote" else kind)
 
@@ -170,7 +175,7 @@ class _ArticleBuilder:
 
     def _add_text(self, pieces: list[str], kind: BlockKind) -> None:
         text = join_lines("".join(pieces), " ")
-        self._add(kind, f"> {text}" if text and kind == "quote" else text)
+        self._add(kind, f"{TEXT_MARKERS.get(kind, '')}{text}" if text else "")
 
     def _start_section(self, heading: HtmlElement) -> None:
         title = self.renderer.render(heading)
@@ -275,6 +280,12 @@ def _is_block(element: HtmlElement) -> bool:
     if is_math(element) or is_reference(element):
         return False
     return element.tag in BLOCK_TAGS or element.tag in CONTAINER_TAGS
+
+
+def _has_term(definition: HtmlElement) -> bool:
+    """Tell a definition from text that uses the same markup for its indent."""
+    parent = definition.getparent()
+    return parent is not None and parent.find("dt") is not None
 
 
 def _content_root(document: HtmlElement) -> HtmlElement:

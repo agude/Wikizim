@@ -5,7 +5,15 @@ from typing import Literal
 
 SearchMode = Literal["auto", "title", "fulltext"]
 BlockKind = Literal[
-    "heading", "paragraph", "hatnote", "quote", "list_item", "table_row", "code", "field"
+    "heading",
+    "paragraph",
+    "hatnote",
+    "quote",
+    "list_item",
+    "definition",
+    "table_row",
+    "code",
+    "field",
 ]
 
 
