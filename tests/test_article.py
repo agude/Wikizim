@@ -61,6 +61,9 @@ def test_exponents_and_indices_stay_distinct_from_digits() -> None:
         ('<math display="block" alttext="{\\textstyle y}"></math>', "$$y$$"),
         # The braces that surround this formula do not match each other.
         ('<math alttext="{\\displaystyle a}={b}"></math>', "${\\displaystyle a}={b}$"),
+        # A line break before a brace does not escape it, but a backslash does.
+        ('<math alttext="{\\displaystyle {a\\\\}={b}}"></math>', r"${a\\}={b}$"),
+        ('<math alttext="{\\displaystyle \\{a}"></math>', r"$\{a$"),
         # Real archives cut the annotation short, but not the attribute.
         (
             '<math alttext="f(x) :y"><annotation>f(x)</annotation></math>',

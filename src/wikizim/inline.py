@@ -252,8 +252,9 @@ def _render_math(element: HtmlElement, in_table: bool) -> str:
 def _has_balanced_braces(tex: str) -> bool:
     """Tell a wrapped formula from one like {\\displaystyle a}={b}."""
     depth = 0
-    for brace in re.findall(r"(?<!\\)[{}]", tex):
-        depth += 1 if brace == "{" else -1
+    # Match escapes too: the brace in \\} is not escaped, but the one in \} is.
+    for token in re.findall(r"\\.|[{}]", tex):
+        depth += (token == "{") - (token == "}")
         if depth < 0:
             return False
     return depth == 0
