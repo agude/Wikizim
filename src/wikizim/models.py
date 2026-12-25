@@ -145,8 +145,11 @@ class ArticleOutline:
 @dataclass(frozen=True)
 class PassageParagraph:
     index: int
+    kind: BlockKind
     text: str
     is_match: bool
+    # Markdown header of the table that a table_row belongs to.
+    table_header: str = ""
 
 
 @dataclass(frozen=True)

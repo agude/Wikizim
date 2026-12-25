@@ -94,7 +94,7 @@ def join_blocks(blocks: Iterable[Block]) -> tuple[str, list[int]]:
     for block in blocks:
         separator = _separator(previous, block)
         text = block.text
-        if _starts_table(previous, block):
+        if starts_table(previous, block):
             text = f"{block.table_header}\n{text}"
         pieces += [separator, text]
         length += len(separator)
@@ -110,12 +110,13 @@ def _separator(previous: Block | None, block: Block) -> str:
     is_tight = (
         block.kind in TIGHT_KINDS
         and previous.kind == block.kind
-        and not _starts_table(previous, block)
+        and not starts_table(previous, block)
     )
     return "\n" if is_tight else "\n\n"
 
 
-def _starts_table(previous: Block | None, block: Block) -> bool:
+def starts_table(previous: Block | None, block: Block) -> bool:
+    """Tell whether a block is a table row that needs its header before it."""
     # Identity, not equality: two adjacent tables can have the same columns.
     return block.kind == "table_row" and (
         previous is None or previous.table_header is not block.table_header

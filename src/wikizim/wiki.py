@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from wikizim.archive import ArticleArchive, distinct_articles, keywords
-from wikizim.article import INFOBOX_ID, LEAD_ID, Article, join_blocks, parse_article
+from wikizim.article import INFOBOX_ID, LEAD_ID, Article, join_blocks, parse_article, starts_table
 from wikizim.inline import TextOptions, cited_labels
 from wikizim.models import (
     ArchiveInfo,
@@ -38,6 +38,9 @@ AUTO_TITLE_HITS = 3
 
 # Finds the spans of a paragraph that match a query.
 SpanFinder = Callable[[str], list[tuple[int, int]]]
+# Bold marks inside a code block or a formula would change it. As in Pandoc, a
+# dollar sign beside a space or before a digit is a price, not a delimiter.
+VERBATIM = re.compile(r"```.*?```|\$\$?(?!\s)[^$]+(?<!\s)\$\$?(?!\d)", re.S)
 
 
 class ZimWiki:
@@ -117,6 +120,8 @@ class ZimWiki:
     ) -> FindResult:
         """Find paragraphs in one article, with neighboring paragraphs.
 
+        A match in the header of a table counts as one in its first row.
+
         A phrase that occurs nowhere falls back to paragraphs that contain
         all of its words. Matching ignores accents unless it is case-sensitive.
         """
@@ -131,18 +136,19 @@ class ZimWiki:
         find_spans = (
             _regex_finder(query, case_sensitive) if regex else _phrase_finder(query, case_sensitive)
         )
-        total = _count_matches(sections, find_spans)
-        if total == 0 and not regex and len(query.split()) > 1:
+        matches = [_find_blocks(section, find_spans) for section in sections]
+        if not any(matches) and not regex and len(query.split()) > 1:
             matched_by = "all_words"
             find_spans = _all_words_finder(query, case_sensitive)
-            total = _count_matches(sections, find_spans)
+            matches = [_find_blocks(section, find_spans) for section in sections]
+        total = sum(len(spans) for spans in matches)
 
         passages: list[Passage] = []
         remaining = limit
-        for section in sections:
-            found, match_count = _section_passages(section, find_spans, context, remaining)
-            passages += found
-            remaining -= match_count
+        for section, spans in zip(sections, matches, strict=True):
+            shown = dict(islice(spans.items(), remaining))
+            passages += _section_passages(section, shown, context)
+            remaining -= len(shown)
         return FindResult(
             article=self._header(entry, parsed),
             query=query,
@@ -350,49 +356,53 @@ def _excerpt(text: str, words: list[str]) -> str:
     return f"{'…' if start else ''}{highlighted}{'…' if end < len(text) else ''}"
 
 
-def _section_passages(
-    section: Section, find_spans: SpanFinder, context: int, limit: int
-) -> tuple[list[Passage], int]:
-    """Return up to limit matches, joining those whose context overlaps."""
-    blocks = [block for block in section.blocks if block.kind != "heading"]
-    spans = {index: find_spans(block.text) for index, block in enumerate(blocks)}
-    matched = [index for index, found in spans.items() if found][: max(limit, 0)]
+def _find_blocks(section: Section, find_spans: SpanFinder) -> dict[int, list[tuple[int, int]]]:
+    """Map the index of each block that matches to the spans to highlight."""
+    found: dict[int, list[tuple[int, int]]] = {}
+    previous: Block | None = None
+    for index, block in enumerate(_body_blocks(section)):
+        spans = find_spans(block.text)
+        column_names = block.table_header.partition("\n")[0]
+        if spans or (starts_table(previous, block) and find_spans(column_names)):
+            found[index] = spans
+        previous = block
+    return found
 
+
+def _section_passages(
+    section: Section, matches: dict[int, list[tuple[int, int]]], context: int
+) -> list[Passage]:
+    """Return the matches with their context, joining those that overlap."""
+    blocks = _body_blocks(section)
     windows: list[tuple[int, int]] = []
-    for index in matched:
+    for index in matches:
         start, end = max(index - context, 0), min(index + context + 1, len(blocks))
         if windows and start <= windows[-1][1]:
             windows[-1] = (windows[-1][0], end)
         else:
             windows.append((start, end))
 
-    passages = [
+    return [
         Passage(
             section.id,
             section.title,
             [
                 PassageParagraph(
-                    index,
-                    _highlight(blocks[index].text, spans[index])
-                    if index in matched
-                    else blocks[index].text,
-                    index in matched,
+                    index=index,
+                    kind=blocks[index].kind,
+                    text=_highlight(blocks[index].text, matches.get(index, [])),
+                    is_match=index in matches,
+                    table_header=blocks[index].table_header,
                 )
                 for index in range(start, end)
             ],
         )
         for start, end in windows
     ]
-    return passages, len(matched)
 
 
-def _count_matches(sections: list[Section], find_spans: SpanFinder) -> int:
-    return sum(
-        bool(find_spans(block.text))
-        for section in sections
-        for block in section.blocks
-        if block.kind != "heading"
-    )
+def _body_blocks(section: Section) -> list[Block]:
+    return [block for block in section.blocks if block.kind != "heading"]
 
 
 def _regex_finder(pattern: str, case_sensitive: bool) -> SpanFinder:
@@ -437,9 +447,12 @@ def _merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
 
 
 def _highlight(text: str, spans: list[tuple[int, int]]) -> str:
+    verbatim = [match.span() for match in VERBATIM.finditer(text)] if spans else []
     pieces: list[str] = []
     position = 0
     for start, end in spans:
+        if any(start < stop and end > begin for begin, stop in verbatim):
+            continue
         pieces += [text[position:start], "**", text[start:end], "**"]
         position = end
     return "".join([*pieces, text[position:]])

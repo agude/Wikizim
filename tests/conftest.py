@@ -106,6 +106,12 @@ SUFFIX = article(
     '<h2 id="-ite_in_use">-ite in use</h2><p>Granite and andesite both have it.</p>'
 )
 
+NOTATION = article(
+    '<p>The ratio <math alttext="ratio=a/b"></math> costs $5 per ratio or $6.</p>'
+    "<pre>ratio = a / b</pre>"
+    '<dl><dd><math display="block" alttext="ratio"></math></dd></dl>'
+)
+
 LONG_TABLE = article(
     '<p>Every quarry.</p><table class="wikitable"><tr><th>Quarry</th><th>Depth</th></tr>'
     + "".join(f"<tr><td>Quarry {n}</td><td>{n} m</td></tr>" for n in range(60))
@@ -119,6 +125,7 @@ PAGES = [
     Page("List_of_quarries", "List of quarries", LONG_TABLE),
     Page("Slate", "Slate", SLATE),
     Page("-ite", "-ite", SUFFIX),
+    Page("Notation", "Notation", NOTATION),
     Page(
         "Basalt",
         "Basalt",

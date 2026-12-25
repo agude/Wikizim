@@ -8,6 +8,7 @@ from libzim.reader import Archive
 
 from wikizim.archive import keywords
 from wikizim.models import NotFoundError, SearchMode, UsageError, WikiError
+from wikizim.render import render_find
 from wikizim.wiki import AUTO_TITLE_HITS, SNIPPET_CHARS, ZimWiki
 
 
@@ -320,6 +321,32 @@ def test_find_joins_overlapping_context_and_counts_all_matches(wiki: ZimWiki) ->
     assert (result.total_matches, result.truncated) == (60, True)
     (passage,) = result.passages
     assert sum(paragraph.is_match for paragraph in passage.paragraphs) == 3
+
+
+def test_find_shows_the_column_names_of_a_table(wiki: ZimWiki) -> None:
+    result = wiki.find("List of quarries", "Quarry 42", context=1)
+    (passage,) = result.passages
+    assert {row.table_header for row in passage.paragraphs} == {"| Quarry | Depth |\n| --- | --- |"}
+    assert render_find(result).endswith(
+        "| Quarry | Depth |\n| --- | --- |\n"
+        "| Quarry 41 | 41 m |\n| **Quarry 42** | 42 m |\n| Quarry 43 | 43 m |"
+    )
+
+
+def test_find_matches_a_column_name_once(wiki: ZimWiki) -> None:
+    result = wiki.find("List of quarries", "depth", context=0)
+    assert result.total_matches == 1
+    assert result.passages[0].paragraphs[0].text == "| Quarry 0 | 0 m |"
+
+
+def test_find_does_not_change_code_or_formulas(wiki: ZimWiki) -> None:
+    result = wiki.find("Notation", "ratio", context=0)
+    assert result.total_matches == 3
+    assert [paragraph.text for passage in result.passages for paragraph in passage.paragraphs] == [
+        "The **ratio** $ratio=a/b$ costs $5 per **ratio** or $6.",
+        "```\nratio = a / b\n```",
+        "$$ratio$$",
+    ]
 
 
 @pytest.mark.parametrize("query", ["", "  "])

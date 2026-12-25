@@ -2,10 +2,12 @@
 
 import shlex
 
+from wikizim.article import join_blocks
 from wikizim.models import (
     ArchiveInfo,
     ArticleHeader,
     ArticleOutline,
+    Block,
     FindResult,
     ReadResult,
     SearchHit,
@@ -69,7 +71,11 @@ def render_find(result: FindResult) -> str:
         first, last = passage.paragraphs[0].index, passage.paragraphs[-1].index
         span = f"paragraph {first}" if first == last else f"paragraphs {first}-{last}"
         parts.append(f"## [{passage.section_id}] {passage.section_title}, {span}")
-        parts += [paragraph.text for paragraph in passage.paragraphs]
+        text, _ = join_blocks(
+            Block(paragraph.kind, paragraph.text, paragraph.table_header)
+            for paragraph in passage.paragraphs
+        )
+        parts.append(text)
     return "\n\n".join(parts)
 
 
