@@ -69,7 +69,11 @@ def parse_article(
     html: str, path: str, title: str, options: TextOptions, anchor: str | None = None
 ) -> Article:
     """Parse an article, and locate the section that contains an anchor."""
-    document = lxml.html.document_fromstring(html)
+    try:
+        document = lxml.html.document_fromstring(html)
+    except etree.ParserError:
+        # lxml refuses a page with no elements. It is an article without text.
+        document = lxml.html.document_fromstring("<html></html>")
     builder = _ArticleBuilder(InlineRenderer(path, options))
     root = _content_root(document)
     builder.walk(root)

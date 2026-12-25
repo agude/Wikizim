@@ -359,6 +359,13 @@ def test_cited_page_number_is_not_a_citation(page: str) -> None:
     assert text_of(body, include_refs=True) == "x: 12"
 
 
+@pytest.mark.parametrize("html", ["", " \n", "<!-- x -->"])
+def test_page_without_elements_is_empty(html: str) -> None:
+    parsed = parse_article(html, "P", "P", TextOptions(), "anchor")
+    assert [section.blocks for section in parsed.sections] == [[]]
+    assert parsed.anchor_section_id is None
+
+
 def test_page_without_the_usual_container_is_still_read() -> None:
     parsed = parse_article("<html><body><p>Hi</p></body></html>", "P", "P", TextOptions())
     assert [block.text for block in parsed.sections[0].blocks] == ["Hi"]
