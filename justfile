@@ -34,6 +34,10 @@ type-check:
 test *args:
     uv run --locked pytest {{ args }}
 
+# Test against a real Kiwix archive.
+test-archive path:
+    TEST_WIKI_ZIM_PATH={{ quote(path) }} uv run --locked pytest --no-cov tests/test_real_archive.py
+
 # Run every check that CI runs on the source tree.
 check: lint type-check test
 

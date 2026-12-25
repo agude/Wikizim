@@ -1,0 +1,185 @@
+"""A small archive that imitates the markup of a Kiwix Wikipedia archive.
+
+The text is synthetic. Wikipedia's own is CC BY-SA, and this repository is CC0.
+"""
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+from libzim.writer import Creator, Hint, Item, StringProvider
+
+from wikizim.wiki import ZimWiki
+
+SNAPSHOT_DATE = "2026-01-15"
+
+
+@dataclass(frozen=True)
+class Page:
+    path: str
+    title: str
+    html: str
+
+
+def article(body: str) -> str:
+    return (
+        '<html><body><h1 id="firstHeading">Ignored</h1><div id="mw-content-text">'
+        f'<div class="mw-content-ltr mw-parser-output">{body}</div></div>'
+        "<footer>Site furniture</footer></body></html>"
+    )
+
+
+def section_stub(target: str) -> str:
+    return (
+        f'<html>\n  <head>\n    <meta http-equiv="refresh" content="0;URL=\'./{target}\'" />\n'
+        f"  </head>\n  <body></body>\n</html>"
+    )
+
+
+GRANITE = article(
+    """
+    <section data-mw-section-id="0">
+      <div role="note" class="hatnote navigation-not-searchable">For the band, see
+        <a href="Granite_(band)">Granite (band)</a>.</div>
+      <table class="infobox"><tbody>
+        <tr><th colspan="2" class="infobox-above">Granite</th></tr>
+        <tr><td colspan="2"><div class="infobox-caption">A photograph</div></td></tr>
+        <tr><th>Density</th><td>2.7×10<sup>3</sup> kg/m<sup>3</sup></td></tr>
+        <tr><th>Minerals</th><td><ul><li>Quartz,</li><li>Feldspar</li></ul></td></tr>
+      </tbody></table>
+      <p>Granite is a coarse rock<sup class="mw-ref reference"><a href="#cite_note-a-1">[1]</a></sup>
+        that forms from <a href="Magma">magma</a>.</p>
+    </section>
+    <section data-mw-section-id="1"><div class="mw-heading mw-heading2"><h2 id="Formation">Formation</h2></div>
+      <p>Slow cooling deep underground grows large crystals.</p>
+      <section data-mw-section-id="2"><h3 id="Cooling">Cooling</h3>
+        <p>Cooling takes millions of years.</p>
+        <p>The <span id="rate">rate</span> follows <span class="mwe-math-element">
+          <math alttext="{\\displaystyle r={\\frac {k}{d^{2}}}}"></math></span> closely.</p>
+      </section>
+    </section>
+    <section data-mw-section-id="3"><h2 id="Uses">Uses</h2>
+      <p>Builders cut it into blocks.</p>
+      <p>Schrödinger's kitchen had a polished counter.</p>
+      <p>Curling stones are made of it.</p>
+    </section>
+    <section data-mw-section-id="4"><h2 id="References">References</h2>
+      <div class="mw-references-wrap"><ol class="references">
+        <li id="cite_note-a-1"><span class="mw-cite-backlink">↑</span> Stone, A. (1999).</li>
+      </ol></div>
+    </section>
+    <div class="navbox" role="navigation"><p>Navigation furniture</p></div>
+    """
+)
+
+
+def cite(label: str, note: str) -> str:
+    return f'<sup class="mw-ref reference"><a href="#cite_note-{note}">[{label}]</a></sup>'
+
+
+# It has no lead, and cites notes only from its infobox and its table.
+SLATE = article(
+    f"""
+    <table class="infobox"><tbody>
+      <tr><th>Hardness</th><td>3{cite("1", "hard")}</td></tr>
+    </tbody></table>
+    <h2 id="Grades">Grades</h2>
+    <table class="wikitable">
+      <tr><th>Grade</th><th>Use{cite("2", "use")}</th></tr>
+      <tr><td>S1</td><td>Roofs{cite("3", "roofs")}</td></tr>
+      <tr><td>S2</td><td>Floors{cite("nb 1", "floors")}</td></tr>
+    </table>
+    <h2 id="Strength">Strength</h2>
+    <p>It is ½ as strong as granite, by Ångström's method.</p>
+    <ol class="references">
+      <li id="cite_note-hard">Hard note</li>
+      <li id="cite_note-use">Use note</li>
+      <li id="cite_note-roofs">Roofs note</li>
+      <li id="cite_note-floors">Floors note</li>
+    </ol>
+    """
+)
+
+SUFFIX = article(
+    "<p>The suffix ends the names of rocks.</p>"
+    '<h2 id="-ite_in_use">-ite in use</h2><p>Granite and andesite both have it.</p>'
+)
+
+LONG_TABLE = article(
+    '<p>Every quarry.</p><table class="wikitable"><tr><th>Quarry</th><th>Depth</th></tr>'
+    + "".join(f"<tr><td>Quarry {n}</td><td>{n} m</td></tr>" for n in range(60))
+    + "</table>"
+)
+
+PAGES = [
+    Page("Granite", "Granite", GRANITE),
+    Page("Granite_(band)", "Granite (band)", article("<p>Granite is a band from Oslo.</p>")),
+    Page("Magma", "Magma", article("<p>Magma is molten rock below the surface.</p>")),
+    Page("List_of_quarries", "List of quarries", LONG_TABLE),
+    Page("Slate", "Slate", SLATE),
+    Page("-ite", "-ite", SUFFIX),
+    Page(
+        "Basalt",
+        "Basalt",
+        article(
+            "<p>Basalt may refer to:</p><ul>"
+            '<li><a href="Magma">Basalt (rock)</a>, a dark rock</li>'
+            '<li><a href="Granite_(band)">Basalt (band)</a></li></ul>'
+        ),
+    ),
+    Page("Rock_cooling", "Rock cooling", section_stub("Granite#rate")),
+    Page("Lost_section", "Lost section", section_stub("Granite#No_such_anchor")),
+    Page("Missing_target", "Missing target", section_stub("Not_in_this_archive#Part")),
+    Page('Quoted_"stub"', 'Quoted "stub"', section_stub('Granite#"Mason\'s"_rock')),
+]
+REDIRECTS = {"Granitic_rock": ("Granitic rock", "Granite")}
+
+
+class _PageItem(Item):
+    def __init__(self, page: Page) -> None:
+        super().__init__()
+        self.page = page
+
+    def get_path(self) -> str:
+        return self.page.path
+
+    def get_title(self) -> str:
+        return self.page.title
+
+    def get_mimetype(self) -> str:
+        return "text/html"
+
+    def get_contentprovider(self) -> StringProvider:
+        return StringProvider(self.page.html)
+
+    def get_hints(self) -> dict[Hint, int]:
+        return {Hint.FRONT_ARTICLE: 1}
+
+
+def write_archive(path: Path, *, fulltext_index: bool, source: str = "en.wikipedia.org") -> Path:
+    with Creator(path).config_indexing(fulltext_index, "eng") as creator:
+        for page in PAGES:
+            creator.add_item(_PageItem(page))
+        for redirect_path, (title, target) in REDIRECTS.items():
+            creator.add_redirection(redirect_path, title, target, {Hint.FRONT_ARTICLE: 1})
+        creator.add_metadata("Title", "Test Wikipedia")
+        creator.add_metadata("Date", SNAPSHOT_DATE)
+        creator.add_metadata("Source", source)
+        creator.set_mainpath("Granite")
+    return path
+
+
+@pytest.fixture(scope="session")
+def archive_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return write_archive(tmp_path_factory.mktemp("zim") / "test.zim", fulltext_index=True)
+
+
+@pytest.fixture(scope="session")
+def unindexed_archive_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return write_archive(tmp_path_factory.mktemp("zim") / "plain.zim", fulltext_index=False)
+
+
+@pytest.fixture
+def wiki(archive_path: Path) -> Iterator[ZimWiki]:
+    yield ZimWiki(archive_path)

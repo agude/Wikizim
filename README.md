@@ -1,11 +1,17 @@
 # wikizim
 
-A short description of wikizim.
+Search and read an offline copy of Wikipedia from Python. `ZimWiki` reads a
+[Kiwix](https://library.kiwix.org/) ZIM archive directly.
 
 ## Usage
 
-```sh
-wiki --help
+```python
+from wikizim.wiki import ZimWiki
+
+wiki = ZimWiki("wikipedia_en_all_nopic_2026-06.zim")
+for hit in wiki.search("electron mass").hits:
+    print(hit.path, hit.snippet)
+print(wiki.read("Electron", sections=["infobox"]).text)
 ```
 
 ## Development

@@ -9,14 +9,19 @@ package with a `src/` layout, and supports Python 3.11 and newer.
 
 | Path | Role |
 | --- | --- |
+| `src/wikizim/archive.py` | Finds and fetches pages. The only module that imports libzim. |
 | `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
+| `src/wikizim/wiki.py` | `ZimWiki`: the library interface. |
 
 Facts about Kiwix archives that the code depends on:
 
+- A redirect to a section is not a ZIM redirect. It is a small HTML page with
+  a `refresh` tag, and about a third of all HTML entries are such pages.
 - Kiwix removes the disambiguation box, so the lead's wording identifies a
   disambiguation page.
 - The TeX in a formula's `annotation` element is sometimes cut short. The
   `alttext` attribute is complete.
+- libzim's own snippets drop superscripts, which turns 10^{−31} into 10−31.
 
 ## Commands
 
@@ -30,6 +35,7 @@ CI pass.
 | `just format` | Applies ruff format and the safe ruff fixes. |
 | `just type-check` | Runs mypy in strict mode. |
 | `just test` | Runs pytest with a 90% branch-coverage floor. |
+| `just test-archive <path>` | Tests against a real archive. Run it after changing the parser. |
 | `just check` | Runs lint, type-check, and test. Run it before every commit. |
 | `just build package-check` | Builds the package, installs the wheel in a clean environment, and smoke-tests it. |
 | `just lock` | Updates `uv.lock` after a dependency change. |
