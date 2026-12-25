@@ -6,6 +6,7 @@ import pytest
 from conftest import SNAPSHOT_DATE, write_archive
 from libzim.reader import Archive
 
+from wikizim.archive import keywords
 from wikizim.models import NotFoundError, SearchMode, UsageError, WikiError
 from wikizim.wiki import AUTO_TITLE_HITS, SNIPPET_CHARS, ZimWiki
 
@@ -90,6 +91,29 @@ def test_search_ignores_question_words(wiki: ZimWiki) -> None:
     assert hit.path == "Granite"
     assert "**crystals**" in hit.snippet
     assert "**the**" not in hit.snippet.lower()
+
+
+@pytest.mark.parametrize("query", ["What's magma?", "WHAT’S MAGMA?", "what is magma"])
+def test_question_finds_what_its_keyword_finds(wiki: ZimWiki, query: str) -> None:
+    keyword_hits = wiki.search("magma", mode="fulltext").hits
+    assert keyword_hits
+    assert [hit.path for hit in wiki.search(query, mode="fulltext").hits] == [
+        hit.path for hit in keyword_hits
+    ]
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("S matrix", ["S", "matrix"]),
+        ("vitamin A in the diet", ["vitamin", "A", "diet"]),
+        ("What is the WHO", ["WHO"]),
+        ("the who", ["the", "who"]),
+        ("Newton's laws", ["Newton's", "laws"]),
+    ],
+)
+def test_names_that_look_like_question_words_are_kept(query: str, expected: list[str]) -> None:
+    assert keywords(query) == expected
 
 
 def test_snippet_names_its_section_and_marks_the_query(wiki: ZimWiki) -> None:

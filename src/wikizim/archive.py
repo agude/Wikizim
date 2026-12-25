@@ -50,7 +50,6 @@ QUESTION_WORDS = frozenset(
         "of",
         "on",
         "or",
-        "s",
         "that",
         "the",
         "their",
@@ -204,7 +203,14 @@ def distinct_articles(entries: Iterable[ResolvedEntry]) -> Iterator[ResolvedEntr
 def keywords(query: str) -> list[str]:
     """Return the words of a query without those that only phrase a question."""
     words = re.findall(r"[^\s?!]+", query)
-    return [word for word in words if word.lower() not in QUESTION_WORDS] or words
+    return [word for word in words if not _is_question_word(word, query)] or words
+
+
+def _is_question_word(word: str, query: str) -> bool:
+    if word.isupper() and not query.isupper():
+        # A name, as in "vitamin A" or "WHO guidelines".
+        return False
+    return re.sub(r"['\u2019]s$", "", word.lower()) in QUESTION_WORDS
 
 
 def _decode(content: bytes | memoryview) -> str:
