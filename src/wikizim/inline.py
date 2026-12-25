@@ -36,6 +36,7 @@ SKIPPED_CLASSES = frozenset(
     }
 )
 LINE_BREAKING_TAGS = frozenset({"br", "li", "div", "p", "tr", "dd", "dt"})
+CELL_TAGS = frozenset({"td", "th"})
 
 # Templates add these to control line wrapping. A joiner inside a word can be
 # meaningful, so only one that ends a word is removed.
@@ -96,6 +97,8 @@ class InlineRenderer:
         breaks_line = element.tag in LINE_BREAKING_TAGS
         if breaks_line:
             pieces.append("\n")
+        elif element.tag in CELL_TAGS:
+            pieces.append(" ")
 
         inner: list[str] = []
         self._append_children(element, inner, in_table, skip)

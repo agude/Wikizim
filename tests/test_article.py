@@ -155,6 +155,40 @@ def test_layout_table_is_read_as_text() -> None:
     assert text_of("<table><tr><td><p>One</p></td><td>Two</td></tr></table>") == "One\n\nTwo"
 
 
+NESTED_TABLE = (
+    "<table><tr><th>Mass</th><td>5</td><td>kg</td></tr><tr><th>Charge</th><td>−1</td></tr></table>"
+)
+
+
+def test_cells_of_a_table_inside_a_cell_stay_apart() -> None:
+    outer = f"<tr><th>Values</th><td>{NESTED_TABLE}</td></tr></table>"
+    (field,) = parse(f'<table class="infobox">{outer}').infobox.blocks
+    assert field.text == "Values: Mass 5 kg; Charge −1"
+    assert "Mass 5 kg; Charge −1" in text_of(f"<table>{outer}")
+
+
+def test_data_table_inside_a_layout_table_is_a_table() -> None:
+    body = f"<table><caption>All</caption><tr><td>{NESTED_TABLE}</td><td>Two</td></tr></table>"
+    assert text_of(body) == f"Table: All\n\n{text_of(NESTED_TABLE)}\n\nTwo"
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ("<tr><th>A</th><th>B</th></tr>", "|  |  |\n| --- | --- |\n| A | B |"),
+        (
+            "<tr><th>A</th><th>B</th></tr><tr><th>1</th><th>2</th></tr>"
+            "<tr><th>3</th><th>4</th></tr>",
+            "| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |",
+        ),
+        ("<tr><th></th></tr>", ""),
+        ("", ""),
+    ],
+)
+def test_table_of_only_header_cells_is_kept(rows: str, expected: str) -> None:
+    assert text_of(f'<table class="wikitable">{rows}</table>') == expected
+
+
 def test_adjacent_tables_with_equal_columns_stay_separate() -> None:
     table = '<table class="wikitable"><tr><th>N</th></tr><tr><td>1</td></tr></table>'
     assert text_of(table * 2).count("| N |") == 2

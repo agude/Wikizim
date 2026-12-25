@@ -216,13 +216,15 @@ class _ArticleBuilder:
         return [text for text in texts if text]
 
     def _add_table(self, table: HtmlElement) -> None:
-        if table.find(".//th") is None and "wikitable" not in class_names(table):
-            self._add_layout_table(table)
-            return
         caption = table.find("caption")
         if caption is not None and not is_skipped(caption):
             text = self.renderer.render(caption)
             self._add("paragraph", f"Table: {text}" if text else "")
+        # A header inside a nested table says nothing about this one.
+        has_header = any(_row_cells(row, "th") for row in _table_rows(table))
+        if not has_header and "wikitable" not in class_names(table):
+            self._add_layout_table(table)
+            return
 
         header_rows, body_rows = self._table_grid(table)
         width = max((len(row) for row in header_rows + body_rows), default=0)
@@ -249,6 +251,11 @@ class _ArticleBuilder:
             # A row with no cells of its own still uses up a rowspan.
             if cells:
                 (header_rows if is_header else body_rows).append(grid_row)
+        if not body_rows:
+            # Every cell is marked as a header. Only the first of several rows
+            # can be one, and a single row is content.
+            header_count = min(len(header_rows), 2) - 1
+            return header_rows[:header_count], header_rows[header_count:]
         return header_rows, body_rows
 
     def _expand_row(
