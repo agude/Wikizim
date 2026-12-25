@@ -213,10 +213,27 @@ def test_word_wrapping_controls_are_removed() -> None:
         ('<div id="disambigbox"></div><p>x</p>', True),
         ("<p>The term may refer to a metal. It has uses:</p>", False),
         ("<p>Text.</p><h2>Name</h2><p>It may refer to:</p>", False),
+        ("<p>The law refers to three forms:</p><p>x<sup class='reference'>[1]</sup></p>", False),
     ],
 )
-def test_disambiguation_page_is_recognized(body: str, expected: bool) -> None:
+def test_disambiguation_page_is_recognized_without_categories(body: str, expected: bool) -> None:
     assert parse(body).is_disambiguation is expected
+
+
+@pytest.mark.parametrize(
+    ("categories", "body", "expected"),
+    [
+        ('"Birds","All disambiguation pages"', "<p>Mercury can mean:</p>", True),
+        ('"Electronics"', "<p>The law refers to any of three forms:</p>", False),
+        ('"Disambiguation pages to be converted to broad concept articles"', "<p>x</p>", False),
+        ("", "<p>Mercury may refer to:</p>", False),
+    ],
+)
+def test_categories_decide_what_is_a_disambiguation_page(
+    categories: str, body: str, expected: bool
+) -> None:
+    script = f'<script>RLCONF={{"wgCategories":[{categories}],"wgPageName":"Page"}};</script>'
+    assert parse(script + body).is_disambiguation is expected
 
 
 @pytest.mark.parametrize(

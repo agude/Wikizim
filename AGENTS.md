@@ -19,8 +19,9 @@ Facts about Kiwix archives that the code depends on:
 
 - A redirect to a section is not a ZIM redirect. It is a small HTML page with
   a `refresh` tag, and about a third of all HTML entries are such pages.
-- Kiwix removes the disambiguation box, so the lead's wording identifies a
-  disambiguation page.
+- Kiwix removes the disambiguation box, but keeps the page's categories in a
+  script as `wgCategories`. The lead's wording is only a fallback, because
+  articles use the same phrases.
 - The TeX in a formula's `annotation` element is sometimes cut short. The
   `alttext` attribute is complete.
 - libzim's own snippets drop superscripts, which turns 10^{−31} into 10−31.

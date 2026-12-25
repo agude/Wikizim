@@ -38,6 +38,9 @@ TIGHT_KINDS = frozenset({"list_item", "table_row", "field"})
 # Real tables stay far below this. It bounds the work for a corrupt attribute.
 MAX_SPAN = 200
 
+# Kiwix keeps the page's categories in a script, but not the disambiguation box.
+PAGE_CATEGORIES = re.compile(r'"wgCategories":\[(.*?)\]')
+DISAMBIGUATION_CATEGORY = '"All disambiguation pages"'
 DISAMBIGUATION_LEAD = re.compile(r"\brefers? to\b[^.]*:$")
 
 
@@ -76,7 +79,7 @@ def parse_article(
         sections=sections,
         infobox=Section(INFOBOX_ID, "Infobox", 0, blocks=builder.infobox_blocks),
         notes=_parse_notes(document, path) if options.include_refs else {},
-        is_disambiguation=_is_disambiguation(document, title, sections),
+        is_disambiguation=_is_disambiguation(html, document, title, sections),
         anchor_section_id=_anchor_section_id(root, builder, anchor) if anchor else None,
     )
 
@@ -390,11 +393,19 @@ def _anchor_section_id(root: HtmlElement, builder: _ArticleBuilder, anchor: str)
     return None
 
 
-def _is_disambiguation(document: HtmlElement, title: str, sections: list[Section]) -> bool:
-    # Kiwix removes the disambiguation box, so the wording of the lead is
-    # often the only evidence left.
+def _is_disambiguation(
+    html: str, document: HtmlElement, title: str, sections: list[Section]
+) -> bool:
+    categories = PAGE_CATEGORIES.search(html)
+    if categories:
+        return DISAMBIGUATION_CATEGORY in categories.group(1)
+
     if title.endswith("(disambiguation)") or document.xpath("//*[@id='disambigbox']"):
         return True
+    # An article can also say that a term refers to several things, but only
+    # an article cites sources.
+    if any(is_reference(mark) for mark in document.iter("sup")):
+        return False
     return any(
         block.kind == "paragraph" and DISAMBIGUATION_LEAD.search(block.text)
         for block in sections[0].blocks
