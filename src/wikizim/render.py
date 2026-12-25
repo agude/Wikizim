@@ -30,6 +30,8 @@ def render_info(info: ArchiveInfo) -> str:
 
 
 def render_search(result: SearchResult, next_command: str) -> str:
+    if not result.hits and result.offset:
+        return f"No matches for {result.query!r} at offset {result.offset} or later."
     if not result.hits:
         return f"No matches for {result.query!r}. Try fewer or different keywords."
     lines = [_render_hit(number, hit) for number, hit in enumerate(result.hits, start=1)]

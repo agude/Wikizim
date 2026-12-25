@@ -77,6 +77,7 @@ class ZimWiki:
         return SearchResult(
             query=query,
             mode=mode,
+            offset=offset,
             hits=[self._describe_hit(entry, query, snippets) for entry in entries[:limit]],
             estimated_total=estimated_total,
             next_offset=offset + limit if len(entries) > limit else None,

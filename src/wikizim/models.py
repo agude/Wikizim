@@ -105,6 +105,7 @@ class SearchHit:
 class SearchResult:
     query: str
     mode: SearchMode
+    offset: int
     hits: list[SearchHit]
     # Counts full-text matches only. Xapian estimates it.
     estimated_total: int | None

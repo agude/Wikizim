@@ -163,6 +163,18 @@ def test_search_describes_each_hit(capsys: pytest.CaptureFixture[str]) -> None:
     assert "disambiguation page" in capsys.readouterr().out
 
 
+def test_search_past_the_last_hit_does_not_blame_the_query(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["search", "granite", "--offset", "100"]) == 0
+    text = capsys.readouterr().out
+    assert "offset 100" in text
+    assert "keywords" not in text
+
+    assert main(["search", "zzzz"]) == 0
+    assert "keywords" in capsys.readouterr().out
+
+
 def test_find_tells_that_matches_are_missing(capsys: pytest.CaptureFixture[str]) -> None:
     arguments = ["find", "List of quarries", "quarry"]
     assert main([*arguments, "--limit", "2"]) == 0
