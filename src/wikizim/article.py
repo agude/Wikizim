@@ -446,11 +446,13 @@ def _is_disambiguation(
     html: str, document: HtmlElement, title: str, sections: list[Section]
 ) -> bool:
     categories = PAGE_CATEGORIES.search(html)
-    if categories:
-        return DISAMBIGUATION_CATEGORY in categories.group(1)
-
+    if categories and DISAMBIGUATION_CATEGORY in categories.group(1):
+        return True
+    # Other languages have other names for the category.
     if title.endswith("(disambiguation)") or document.xpath("//*[@id='disambigbox']"):
         return True
+    if categories:
+        return False
     # An article can also say that a term refers to several things, but only
     # an article cites sources.
     if any(is_reference(mark) for mark in document.iter("sup")):

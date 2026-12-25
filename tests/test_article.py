@@ -366,9 +366,10 @@ def test_disambiguation_page_is_recognized_without_categories(body: str, expecte
         ('"Electronics"', "<p>The law refers to any of three forms:</p>", False),
         ('"Disambiguation pages to be converted to broad concept articles"', "<p>x</p>", False),
         ("", "<p>Mercury may refer to:</p>", False),
+        ('"Begriffsklärung"', '<div id="disambigbox"></div><p>x</p>', True),
     ],
 )
-def test_categories_decide_what_is_a_disambiguation_page(
+def test_categories_tell_what_is_a_disambiguation_page(
     categories: str, body: str, expected: bool
 ) -> None:
     script = f'<script>RLCONF={{"wgCategories":[{categories}],"wgPageName":"Page"}};</script>'
