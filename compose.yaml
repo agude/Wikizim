@@ -1,0 +1,29 @@
+# Runs `wiki serve` on a LAN server or on your own machine. See the README.
+services:
+  wikizim:
+    image: ghcr.io/agude/wikizim:${WIKI_VERSION:-latest}
+    restart: unless-stopped
+    # The port is the same inside the container, because the server tells it to
+    # clients that search.
+    command:
+      - serve
+      - --host=0.0.0.0
+      - --port=${WIKI_PORT:-9454}
+    ports:
+      # There is no login, so do not make this port reachable from the internet.
+      # Use 127.0.0.1 as WIKI_ADDRESS to accept only this machine.
+      - "${WIKI_ADDRESS:+${WIKI_ADDRESS}:}${WIKI_PORT:-9454}:${WIKI_PORT:-9454}"
+      # `wiki discover` always asks here. Only one server on a machine can have
+      # this port, so remove this line from a second one.
+      - "${WIKI_ADDRESS:+${WIKI_ADDRESS}:}9454:9454/udp"
+    volumes:
+      - type: bind
+        source: ${WIKI_ARCHIVE_DIR:?Set it to the folder that has the .zim file}
+        target: /data/wikizim
+        read_only: true
+        bind:
+          # A mistyped path is an error, and not a new, empty folder.
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

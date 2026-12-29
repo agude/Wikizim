@@ -41,6 +41,18 @@ test *args:
 test-archive $TEST_WIKI_ZIM_PATH:
     uv run --locked pytest --no-cov tests/test_real_archive.py
 
+# Build the container image for this machine, and test it. Requires Docker.
+image-check $TEST_WIKI_IMAGE="wikizim:check":
+    docker build --load --tag {{ quote(TEST_WIKI_IMAGE) }} .
+    uv run --locked pytest --no-cov tests/test_image.py
+
+# CI runs this for a version tag. It needs a login to the registry. Git stops it if
+# the tag is not the version.
+# Test the image, build it for every platform, and push it to the GitHub registry.
+image-publish: image-check
+    git describe --tags --exact-match --match v{{ `uv version --short` }}
+    docker buildx build --push "--platform=linux/amd64,linux/arm64" --tag ghcr.io/agude/wikizim:{{ `uv version --short` }} --tag ghcr.io/agude/wikizim:latest .
+
 # Run every check that CI runs on the source tree.
 check: lint type-check test
 
@@ -64,6 +76,13 @@ package-check: build
 # Bump the version, then commit and tag it. Does not push.
 release bump:
     uv run --locked python scripts/release.py {{ quote(bump) }}
+
+# CI runs this for a version tag, after image-publish, and sets GH_REPO, because in
+# a fork gh can choose the original repository.
+# Create a GitHub release with the wheel, compose.yaml, and the skill.
+release-publish: build
+    git archive --format=zip --prefix=wikipedia/ --output=dist/wikipedia-skill.zip HEAD:skills/wikipedia
+    gh release create v{{ `uv version --short` }} --verify-tag --generate-notes --notes "[How to set it up](https://github.com/agude/Wikizim#run-on-a-server)" dist/wikizim-{{ `uv version --short` }}-py3-none-any.whl compose.yaml dist/wikipedia-skill.zip
 
 # `uv tool install` ignores uv.lock and .python-version, so pass both on.
 # Install the wiki command with the locked dependencies.

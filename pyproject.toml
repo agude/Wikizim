@@ -28,6 +28,14 @@ dependencies = [
 [project.scripts]
 wiki = "wikizim.cli:main"
 
+[project.optional-dependencies]
+# For `wiki serve`. The container has them, and a client does not need them.
+server = [
+    "mcp>=2.4",
+    "pydantic>=2.12",
+    "starlette>=1.0",
+]
+
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14"]
 build-backend = "uv_build"
@@ -44,6 +52,7 @@ dev = [
     "pytest-cov>=7.1",
     "ruff>=0.17.0",
     "rust-just>=1.59.0",
+    "wikizim[server]",
     "zizmor>=1.30",
 ]
 
@@ -65,6 +74,8 @@ required-environments = [
     "sys_platform == 'linux' and platform_machine == 'aarch64' and python_full_version >= '3.15'",
     "sys_platform == 'darwin' and platform_machine == 'x86_64' and python_full_version >= '3.15'",
     "sys_platform == 'darwin' and platform_machine == 'arm64' and python_full_version >= '3.15'",
+    # cryptography has no wheel for an Intel Mac after 48.0.1, on any Python.
+    "sys_platform == 'darwin' and platform_machine == 'x86_64' and python_full_version < '3.15'",
 ]
 # The exception publishes no wheels. Its build compiles nothing: it downloads
 # the official actionlint executable and verifies the checksum.

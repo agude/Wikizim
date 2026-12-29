@@ -15,3 +15,6 @@ dist/
 .ruff_cache/
 coverage.xml
 htmlcov/
+
+# Settings of compose.yaml for one machine
+.env

@@ -22,9 +22,10 @@ BARE_ARGUMENT = re.compile(r"--|(--)?[A-Za-z0-9_][A-Za-z0-9_/.:=+-]*")
 # What sh, PowerShell, or cmd changes inside double quotes, or takes for their
 # end. No escape works in all of them.
 UNSAFE = r"""["$`!%\u201c\u201d\u201e]|\\\\|\\$"""
+# Git Bash turns a name that starts with a slash into a file path.
+UNSAFE_ON_WINDOWS = rf"{UNSAFE}|^/"
 if sys.platform == "win32":
-    # Git Bash turns a name that starts with a slash into a file path.
-    UNSAFE += "|^/"
+    UNSAFE = UNSAFE_ON_WINDOWS
 
 
 def render_info(info: ArchiveInfo) -> str:

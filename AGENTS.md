@@ -13,6 +13,10 @@ package with a `src/` layout, and supports Python 3.11 and newer.
 | `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
 | `src/wikizim/wiki.py` | `ZimWiki`: the library interface. |
 | `src/wikizim/render.py`, `cli.py` | The `wiki` command. |
+| `src/wikizim/remote.py` | Sends a command to a server. Uses only the standard library. |
+| `src/wikizim/discovery.py` | Finds a server by UDP broadcast. Uses only the standard library. |
+| `src/wikizim/server.py`, `worker.py` | `wiki serve`: HTTP and MCP. Needs the `server` extra. |
+| `Dockerfile`, `compose.yaml` | The container, which runs `wiki serve`. |
 | `scripts/` | The recipes that are too long for the `justfile`. |
 | `skills/wikipedia/` | The agent skill. Update it when the command changes. |
 
@@ -26,6 +30,22 @@ Facts about Kiwix archives that the code depends on:
 - The TeX in a formula's `annotation` element is sometimes cut short. The
   `alttext` attribute is complete.
 - libzim's own snippets drop superscripts, which turns 10^{−31} into 10−31.
+
+Facts about the server that the code depends on:
+
+- Each request runs `python -m wikizim.worker` in its own process. This stops a
+  regular expression that never ends, contains a crash in libzim, and picks up a
+  new archive without a restart. Do not open the archive in the server instead.
+- The server sends text that is ready to print, but does not know the client's
+  shell. Its continuation commands must therefore be safe in all of them.
+- Do not replace the UDP broadcast with mDNS, which does not reach a container on
+  Docker's own network. Broadcasts always use port 9454, and only the HTTP port can
+  change. `discovery.py` explains both.
+- `wiki` searches for a server only if there is no archive and no saved server.
+  Never replace a saved server without `wiki discover`: anybody on a foreign
+  network could answer, and an agent reads the text.
+- `wiki` falls back to a local archive only if no server answers. An answer that
+  is wrong or an error must stay an error, or it would hide a bad setup.
 
 ## Commands
 
@@ -41,6 +61,9 @@ unless it is also installed globally.
 | `just type-check` | Runs mypy in strict mode. |
 | `just test` | Runs pytest with a 90% branch-coverage floor. |
 | `just test-archive <path>` | Tests against a real archive. Run it after changing the parser. |
+| `just image-check` | Builds the container image and tests it. Requires Docker. Run it after changing the `Dockerfile` or the server. |
+| `just image-publish` | Pushes the image for every platform. Only CI runs it, for a version tag. |
+| `just release-publish` | Creates a GitHub release with the wheel, `compose.yaml`, and the skill. Only CI runs it, for a version tag. |
 | `just check` | Runs lint, type-check, and test. Run it before every commit. |
 | `just build package-check` | Builds the package, installs the wheel in a clean environment, and smoke-tests it. |
 | `just install-command` | Installs the `wiki` command with the locked dependencies. |
@@ -88,12 +111,16 @@ unless it is also installed globally.
   checkout sets `persist-credentials: false`, and each workflow starts from
   `permissions: {}`. zizmor enforces this in `just lint`.
 - Dependabot does not update these pins, so bump them by hand:
-  - The uv `version` in the CI test, build, and macOS jobs.
   - `build-constraint-dependencies` in `pyproject.toml`.
   - The uv `version` in the CI lint job. It matches the uv in Dependabot's
     updater, so the lint job proves that Dependabot can update `uv.lock`.
     Raise it, and `required-version` in `pyproject.toml`, only after a
     Dependabot job log shows a newer uv.
+  - The uv `version` in every other job of `ci.yml` and `release.yml`.
+- The `Dockerfile` pins its images by digest. Dependabot updates them, but only
+  those in a `FROM` line. It does not change the Python version there. Keep that
+  the same as `.python-version`.
+- The `wiki` command must work without the `server` extra, except `wiki serve`.
 - Each test-matrix leg sets `UV_PYTHON`. Without it, uv follows
   `.python-version` and every leg tests the same interpreter.
 - CI tests macOS in one job, on the Python in `.python-version`, because GitHub's
